@@ -1,3 +1,4 @@
+import { settings } from '../race';
 // ============================================================
 // NEON ARCADE RACER — Player Physics & State Machine
 // HIGH PRIORITY CHANGES:
@@ -63,7 +64,7 @@ export class Player {
   activePowerUp: PowerUpState = null;
   shieldActive:  boolean = false;
   scoreMultBonus:number  = 1;
-  private nitroCooldown = 0;
+  nitroCooldown = 0;
 
   // Near-miss tracking
   nearMissActive: boolean = false;
@@ -103,14 +104,16 @@ export class Player {
     this.keyNitro = kb.addKey(KEYS.E);
   }
 
+  readonly held = new Set<string>();
+
   private readInput(): InputState {
     return {
-      accel: this.keyUp.isDown || this.keyW.isDown,
-      brake: this.keyDown.isDown || this.keyS.isDown,
-      left:  this.keyLeft.isDown || this.keyA.isDown,
-      right: this.keyRight.isDown || this.keyD.isDown,
-      drift: this.keyDrift.isDown || this.keyShift.isDown,
-      nitro: Phaser.Input.Keyboard.JustDown(this.keyNitro),
+      accel: settings.auto || this.held.has("Gas") || this.keyUp.isDown || this.keyW.isDown,
+      brake: this.held.has("Brake") || this.keyDown.isDown || this.keyS.isDown,
+      left:  this.held.has("◀") || this.keyLeft.isDown || this.keyA.isDown,
+      right: this.held.has("▶") || this.keyRight.isDown || this.keyD.isDown,
+      drift: this.held.has("Drift") || this.keyDrift.isDown || this.keyShift.isDown,
+      nitro: this.held.delete("Nitro") || Phaser.Input.Keyboard.JustDown(this.keyNitro),
     };
   }
 
@@ -150,25 +153,18 @@ export class Player {
     const maxSpeed = this.getMaxSpeed();
     const accel = skin.accel;
 
-    if (inp.accel) {
-      // Rapid torque acceleration matched to car tier
-      this.speed += accel * dt;
-    } else if (inp.brake) {
-      // Hard arcade braking
+    if (inp.brake) {
       this.speed -= PLAYER_DECEL * dt;
+    } else if (inp.accel) {
+      this.speed += accel * (1 - .32 * this.speedFraction ** 2) * dt;
     } else {
-      // Natural rolling drag
       this.speed -= PLAYER_COAST_FACTOR * dt;
     }
 
     // Hill and curve resistance
     this.speed -= (this.currentHill * 12 + Math.abs(this.currentCurve) * 8) * dt;
 
-    // High speed drift retention: maintains at least 82% of max speed
-    if (this.driftState === 'drifting') {
-      this.speed = Math.max(this.speed, maxSpeed * 0.82);
-    }
-
+    if (this.isDrifting) this.speed *= Math.exp(-.14 * dt);
     this.speed = clamp(this.speed, 0, maxSpeed);
   }
 
@@ -187,32 +183,18 @@ export class Player {
     const steerInput = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
     const speedFraction = this.speedFraction;
 
-    if (this.driftState === 'drifting' || this.driftState === 'entering') {
-      // Drift: strong lateral push, slides freely
-      const driftForce = STEER_DRIFT_FORCE * (0.6 + speedFraction * 0.5);
-      this.lateralVel += steerInput * driftForce * dt * 5;
-      this.lateralVel *= Math.pow(0.88, dt * 60);
-      this.lateralPos += this.lateralVel * dt;
-    } else {
-      // Direct, instantaneous arcade steering — 0 latency, 0 lag
-      const steerSpeed = STEER_FORCE * (0.65 + speedFraction * 0.65);
-      if (steerInput !== 0) {
-        this.lateralPos += steerInput * steerSpeed * dt;
-      }
-      this.lateralVel = lerp(this.lateralVel, 0, dt * 16);
-    }
-
-    // Only apply gentle centrifugal road drift when NOT actively steering
-    if (steerInput === 0 && Math.abs(this.currentCurve) > 0.1) {
-      const curveDrift = -this.currentCurve * (speedFraction * speedFraction) * ROAD_CURVE_PUSH * dt * 0.12;
-      this.lateralPos += curveDrift;
-    }
-
-    // Wall collision
-    if (Math.abs(this.lateralPos) > 1.3) {
-      this.lateralPos = Math.sign(this.lateralPos) * 1.3;
-      this.lateralVel *= -0.3;
-      this.triggerCrash();
+    const drifting = this.isDrifting || this.driftState === 'entering';
+    const grip = [1, .78, 1.12, .88, 1.25][this.skinIndex] ?? 1;
+    const response = drifting ? 5 : (inp.brake ? 20 : 15) * grip;
+    const turn = drifting ? STEER_DRIFT_FORCE * .66 : STEER_FORCE * (.82 + .18 * grip);
+    const force = this.currentCurve * speedFraction ** 2 * ROAD_CURVE_PUSH * .22;
+    const target = steerInput * turn * Math.min(1, this.speed / 700) - force;
+    this.lateralVel = lerp(this.lateralVel, target, 1 - Math.exp(-response * dt));
+    this.lateralPos += this.lateralVel * dt;
+    if (Math.abs(this.lateralPos) > .94) {
+      this.lateralPos = Math.sign(this.lateralPos) * .94;
+      this.lateralVel *= -.28;
+      this.speed *= Math.exp(-1.35 * dt);
     }
   }
 
@@ -245,7 +227,7 @@ export class Player {
 
       case 'drifting':
         this.driftAccum += dt;
-        if (!inp.drift) {
+        if (!inp.drift || speedFraction < .18) {
           this.driftState = 'exiting';
         }
         break;

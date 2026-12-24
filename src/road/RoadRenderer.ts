@@ -1,3 +1,4 @@
+import { settings, route } from '../race';
 // ============================================================
 // NEON ARCADE RACER — Pseudo-3D Road Renderer (OutRun-style)
 // ============================================================
@@ -66,18 +67,27 @@ export class RoadRenderer {
     const g = this.skyGfx;
     g.clear();
     // Vertical gradient via multiple horizontal bands
-    const steps = 20;
+    const steps = 128;
     for (let i = 0; i < steps; i++) {
       const t = i / steps;
       const y = (HORIZON_Y + 30) * t;
       const h = (HORIZON_Y + 30) / steps + 1;
       // Interpolate from dark navy (top) to dark purple (horizon)
-      const r = Math.round(lerp(0x05, 0x0d, t));
-      const gr = Math.round(lerp(0x05, 0x00, t));
-      const b = Math.round(lerp(0x10, 0x28, t));
+      const r = Math.round(lerp(5, route().sky >> 16, t*t));
+      const gr = Math.round(lerp(5, (route().sky >> 8) & 255, t*t));
+      const b = Math.round(lerp(16, route().sky & 255, t));
       const color = (r << 16) | (gr << 8) | b;
       g.fillStyle(color, 1);
       g.fillRect(0, Math.floor(y), W, Math.ceil(h) + 1);
+    }
+    for (let radius = 155; radius > 80; radius -= 5) {
+      g.fillStyle(0xff407a, 0.055).fillCircle(W / 2, 206, radius);
+    }
+    for (let y = -80; y < 80; y++) {
+      if (y > -16 && (y + 16) % 12 < 2 + y / 20) continue;
+      const half = Math.sqrt(6400 - y*y);
+      g.fillStyle(route().sun + (Math.floor((80-y)*0.97) << 8));
+      g.fillRect(W / 2 - half, 206 + y, half * 2, 1);
     }
     // Stars
     g.fillStyle(0xffffff, 0.7);
@@ -149,10 +159,11 @@ export class RoadRenderer {
     // Tight, instantaneous lateral camera follow for zero-latency steering feel
     const targetLagX = -playerLateral * 40;
     this.cameraLagX = lerp(this.cameraLagX, targetLagX, 0.32);
-    const targetZoom = 1 + Math.min(speedFraction, 1.55) * 0.08;
+    const targetZoom = (settings.far ? .84 : 1) + Math.min(speedFraction, 1.55) * 0.08;
     this.cameraZoom = lerp(this.cameraZoom, targetZoom, 0.12);
 
     // ---- First Pass: Accumulate curve/hill and project ----
+    let bend = 0;
     let accumCurve = 0;  // Accumulated lateral curve offset (world units)
     let accumHill  = 0;  // Accumulated vertical hill offset
 
@@ -178,8 +189,9 @@ export class RoadRenderer {
       this.projPoints[i] = { x: screenX, y: screenY, w: screenHW, scale };
 
       // Accumulate for next segment
-      accumCurve += seg.curve * 2.5;
-      accumHill  += seg.hill  * 8;
+      bend += seg.curve * .85;
+      accumCurve += bend;
+      accumHill  += seg.hill * 3;
     }
 
     // ---- Second Pass: Draw from far to near (painter's algorithm) ----
@@ -222,7 +234,7 @@ export class RoadRenderer {
       g.fillPath();
 
       // Asphalt core
-      g.fillStyle(0x000000, 0.42);
+      g.fillStyle(0x13142c, 0.55);
       g.beginPath();
       g.moveTo(botX - botW * 0.80, bottomY);
       g.lineTo(botX + botW * 0.80, bottomY);
@@ -234,7 +246,7 @@ export class RoadRenderer {
       // ---- Rumble strips (neon glowing edges) ----
       const rumbleNear = botW * 0.055;
       const rumbleFar  = topW * 0.055;
-      g.fillStyle(seg.colors.rumble, 1);
+      g.fillStyle(Math.floor(seg.index / 3) % 2 ? route().edge : 0xf8eeff, 1);
       // Left rumble
       g.beginPath();
       g.moveTo(botX - botW, bottomY);
@@ -593,14 +605,17 @@ export class RoadRenderer {
     const depth = worldZ - cameraZ;
     if (depth <= 0 || depth > DRAW_LENGTH * SEGMENT_LENGTH) return null;
 
-    const segAhead = Math.floor(depth / SEGMENT_LENGTH);
+    // Each projected point represents the end of a world segment.
+    const index = (depth + cameraZ % SEGMENT_LENGTH) / SEGMENT_LENGTH - 1;
+    if (index < 0) return null;
+    const segAhead = Math.floor(index);
     if (segAhead >= DRAW_LENGTH || !this.projPoints[segAhead]) return null;
 
     const near = this.projPoints[segAhead];
     const far  = this.projPoints[segAhead + 1];
     if (!far) return null;
 
-    const t = (depth - segAhead * SEGMENT_LENGTH) / SEGMENT_LENGTH;
+    const t = index - segAhead;
     const x = lerp(near.x, far.x, t) + lateral * lerp(near.w, far.w, t);
     const y = lerp(near.y, far.y, t);
     const s = lerp(near.scale, far.scale, t);

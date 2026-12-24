@@ -47,9 +47,9 @@ export function isNewHighScore(score: number): boolean {
 export function getUnlockedSkins(): number[] {
   try {
     const raw = localStorage.getItem(KEYS.UNLOCKED_SKINS);
-    if (!raw) return [0]; // Default skin always unlocked
+    if (!raw) return [0,1,2]; // Default skin always unlocked
     const parsed = JSON.parse(raw) as number[];
-    if (!parsed.includes(0)) parsed.unshift(0);
+    for (const id of [0,1,2]) if (!parsed.includes(id)) parsed.push(id);
     return parsed;
   } catch {
     return [0];

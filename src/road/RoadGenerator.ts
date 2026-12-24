@@ -1,3 +1,4 @@
+import { route } from '../race';
 // ============================================================
 // NEON ARCADE RACER — Procedural Road Generator
 // ============================================================
@@ -61,35 +62,10 @@ export class RoadGenerator {
   private generateOne(): void {
     const i = this.genIndex;
 
-    // Advance procedural section machine
-    if (this.sectionCountdown <= 0) {
-      this.sectionLen = 60 + Math.floor(Math.random() * 120);
-      this.sectionCountdown = this.sectionLen;
-
-      // Decide next curve
-      const r = Math.random();
-      if (r < 0.35) {
-        this.targetCurve = 0;  // straight
-      } else if (r < 0.65) {
-        this.targetCurve = (0.3 + Math.random() * 0.9) * (Math.random() < 0.5 ? 1 : -1);
-      } else {
-        this.targetCurve = (1.2 + Math.random() * 1.5) * (Math.random() < 0.5 ? 1 : -1);
-      }
-
-      // Decide next hill
-      const rh = Math.random();
-      if (rh < 0.4) {
-        this.targetHill = 0;
-      } else {
-        this.targetHill = (0.5 + Math.random() * 1.5) * (Math.random() < 0.5 ? 1 : -1);
-      }
-
-      // Brief straight sections between turns
-      if (Math.abs(this.curCurve) > 0.5) {
-        this.targetCurve = this.targetCurve * 0.3; // ease out of sharp curve
-      }
-    }
-    this.sectionCountdown--;
+    const track = route();
+    const section = Math.floor(i / track.span);
+    this.targetCurve = track.bends[section % track.bends.length];
+    this.targetHill = Math.sin(i / track.span * Math.PI) * track.hill;
 
     // Smoothly blend toward targets
     this.curCurve += (this.targetCurve - this.curCurve) * 0.015;

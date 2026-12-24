@@ -1,3 +1,4 @@
+import { settings } from '../race';
 // ============================================================
 // NEON ARCADE RACER — Procedural Audio Engine
 // Web Audio API — no external audio files needed
@@ -9,22 +10,6 @@ import type { ScoreSystem } from '../scoring/ScoreSystem';
 import { PLAYER_MAX_SPEED } from '../constants';
 import { clamp, lerp } from '../utils/Math';
 import { PowerUpType } from '../powerups/PowerUpTypes';
-
-// A-minor pentatonic scale (Hz)
-const SCALE = [220, 261.63, 293.66, 329.63, 392, 440, 523.25, 587.33, 659.25];
-// Chord progression (index into SCALE)
-const CHORDS = [
-  [0, 2, 4],  // Am
-  [5, 0, 2],  // F (relative)
-  [2, 4, 6],  // C
-  [4, 6, 1],  // G (relative)
-];
-
-interface MusicLayer {
-  osc:  OscillatorNode;
-  gain: GainNode;
-  targetVol: number;
-}
 
 export class AudioEngine {
   private ctx!:         AudioContext;
@@ -42,24 +27,7 @@ export class AudioEngine {
   private driftGain: GainNode | null = null;
   private driftNoise: AudioBufferSourceNode | null = null;
 
-  // Music layers
-  private bassLayers:  MusicLayer[] = [];
-  private padLayers:   MusicLayer[] = [];
-  private arpLayers:   MusicLayer[] = [];
-
-  // State
-  private currentChordIdx = 0;
-  private chordTimer      = 0;
-  private CHORD_DURATION  = 4.0;  // seconds per chord
-  private isDriftingPrev  = false;
-  private musicTimer      = 0;
-  private arpTimer        = 0;
-  private arpNoteIdx      = 0;
-  private ARPInteral      = 0.12;
-
-  // Global music state
-  private musicIntensity  = 0;  // 0 → 1
-
+  private isDriftingPrev = false;
   constructor() {}
 
   /** Must be called after a user gesture (browser autoplay policy) */
@@ -69,11 +37,11 @@ export class AudioEngine {
       this.ctx = new AudioContext();
 
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = 0.45;
+      this.masterGain.gain.value = settings.effects ? 0.45 : 0;
       this.masterGain.connect(this.ctx.destination);
 
       this.initEngine();
-      this.initMusic();
+
       this.initialized = true;
     } catch (e) {
       console.warn('AudioEngine: Web Audio not available', e);
@@ -100,71 +68,6 @@ export class AudioEngine {
     this.engineOsc.start();
   }
 
-  private initMusic(): void {
-    // Bass layer: root note sawtooth
-    for (let i = 0; i < 2; i++) {
-      const osc  = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'sawtooth';
-      const detune = i * 5;
-      osc.detune.value = detune;
-      gain.gain.value = 0;
-
-      const filter = this.ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.value = 300;
-
-      osc.connect(filter);
-      filter.connect(gain);
-      gain.connect(this.masterGain);
-      osc.start();
-      this.bassLayers.push({ osc, gain, targetVol: 0 });
-    }
-
-    // Pad layer: detuned square waves for chord
-    for (let i = 0; i < 3; i++) {
-      const osc  = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'square';
-      osc.detune.value = (i - 1) * 8;  // slight detune for richness
-      gain.gain.value = 0;
-
-      const filter = this.ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.value = 1500;
-      filter.Q.value = 1;
-
-      const padGain = this.ctx.createGain();
-      padGain.gain.value = 0.08;
-
-      osc.connect(filter);
-      filter.connect(padGain);
-      padGain.connect(gain);
-      gain.connect(this.masterGain);
-      osc.start();
-      this.padLayers.push({ osc, gain, targetVol: 0 });
-    }
-
-    // Arp layer: triangle wave arpeggio
-    for (let i = 0; i < 2; i++) {
-      const osc  = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'triangle';
-      osc.detune.value = i * 1200; // 1 octave up for second layer
-      gain.gain.value = 0;
-
-      const filter = this.ctx.createBiquadFilter();
-      filter.type = 'highpass';
-      filter.frequency.value = 400;
-
-      osc.connect(filter);
-      filter.connect(gain);
-      gain.connect(this.masterGain);
-      osc.start();
-      this.arpLayers.push({ osc, gain, targetVol: 0 });
-    }
-  }
-
   private makeNoise(duration = 0.1): AudioBufferSourceNode {
     const bufSize = Math.ceil(this.ctx.sampleRate * duration);
     const buf     = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
@@ -180,12 +83,8 @@ export class AudioEngine {
 
     const speed     = player.speed;
     const speedFrac = clamp(speed / PLAYER_MAX_SPEED, 0, 1);
-    const mult      = score.totalMultiplier;
-    this.musicTimer += dt;
-    this.chordTimer += dt;
-
     // Engine pitch follows speed
-    const targetFreq = 70 + speedFrac * 220;
+    const targetFreq = 65 + (speedFrac * 5 % 1) * 48 + speedFrac * 120;
     this.engineOsc.frequency.setTargetAtTime(targetFreq, this.ctx.currentTime, 0.15);
     // Engine filter opens at high speed
     const targetFilter = 200 + speedFrac * 800;
@@ -193,43 +92,6 @@ export class AudioEngine {
     // Engine volume
     const targetEngVol = player.crashed ? 0 : 0.06 + speedFrac * 0.10;
     this.engineGain.gain.setTargetAtTime(targetEngVol, this.ctx.currentTime, 0.1);
-
-    // Music intensity based on speed + multiplier
-    const targetIntensity = clamp(speedFrac * 0.7 + mult * 0.04, 0, 1);
-    this.musicIntensity = lerp(this.musicIntensity, targetIntensity, dt * 0.8);
-
-    // Chord progression
-    if (this.chordTimer >= this.CHORD_DURATION) {
-      this.chordTimer = 0;
-      this.currentChordIdx = (this.currentChordIdx + 1) % CHORDS.length;
-      this.updateChord();
-    }
-
-    // Layer volumes based on intensity
-    const bassVol = this.musicIntensity > 0.1 ? 0.18 * this.musicIntensity : 0;
-    const padVol  = this.musicIntensity > 0.2 ? 0.06 * this.musicIntensity : 0;
-    const arpVol  = this.musicIntensity > 0.4 ? 0.08 * this.musicIntensity : 0;
-
-    for (const l of this.bassLayers) {
-      l.gain.gain.setTargetAtTime(bassVol, this.ctx.currentTime, 0.5);
-    }
-    for (const l of this.padLayers) {
-      l.gain.gain.setTargetAtTime(padVol, this.ctx.currentTime, 0.5);
-    }
-
-    // Arpeggiator
-    if (this.musicIntensity > 0.4) {
-      this.arpTimer += dt;
-      const arpSpeed = lerp(this.ARPInteral, this.ARPInteral * 0.5, this.musicIntensity);
-      if (this.arpTimer >= arpSpeed) {
-        this.arpTimer = 0;
-        this.tickArp(arpVol);
-      }
-    } else {
-      for (const l of this.arpLayers) {
-        l.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.3);
-      }
-    }
 
     // Drift screech
     const isDrifting = player.isDrifting;
@@ -241,36 +103,6 @@ export class AudioEngine {
     if (this.driftGain) {
       const vol = speedFrac * 0.18;
       this.driftGain.gain.setTargetAtTime(vol, this.ctx.currentTime, 0.05);
-    }
-  }
-
-  private updateChord(): void {
-    const chord = CHORDS[this.currentChordIdx];
-    // Update bass (root note)
-    const rootFreq = SCALE[chord[0]] / 2;  // Octave down
-    for (const l of this.bassLayers) {
-      l.osc.frequency.setTargetAtTime(rootFreq, this.ctx.currentTime, 0.3);
-    }
-    // Update pad notes
-    for (let i = 0; i < this.padLayers.length; i++) {
-      const noteIdx = chord[i % chord.length];
-      const freq = SCALE[noteIdx];
-      this.padLayers[i].osc.frequency.setTargetAtTime(freq, this.ctx.currentTime, 0.3);
-    }
-  }
-
-  private tickArp(volume: number): void {
-    const chord  = CHORDS[this.currentChordIdx];
-    const noteIdx= chord[this.arpNoteIdx % chord.length];
-    this.arpNoteIdx = (this.arpNoteIdx + 1) % chord.length;
-
-    const freq = SCALE[noteIdx] * 2;  // Arp plays an octave up
-    for (const l of this.arpLayers) {
-      l.osc.frequency.setTargetAtTime(freq, this.ctx.currentTime, 0.01);
-      // Envelope: quick attack, decay
-      l.gain.gain.cancelScheduledValues(this.ctx.currentTime);
-      l.gain.gain.setValueAtTime(volume, this.ctx.currentTime);
-      l.gain.gain.setTargetAtTime(0, this.ctx.currentTime + 0.06, 0.04);
     }
   }
 
@@ -412,7 +244,7 @@ export class AudioEngine {
     this.muted = !this.muted;
     if (this.masterGain) {
       this.masterGain.gain.setTargetAtTime(
-        this.muted ? 0 : 0.45,
+        this.muted || !settings.effects ? 0 : 0.45,
         this.ctx.currentTime, 0.1
       );
     }
@@ -427,9 +259,6 @@ export class AudioEngine {
   destroy(): void {
     try {
       this.engineOsc?.stop();
-      for (const l of [...this.bassLayers, ...this.padLayers, ...this.arpLayers]) {
-        l.osc.stop();
-      }
       this.ctx?.close();
     } catch {}
   }

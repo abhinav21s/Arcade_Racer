@@ -1,0 +1,39 @@
+#garage{position:absolute;inset:0;z-index:5;background:linear-gradient(90deg,#07051ce6,transparent 57%),url(/drive.png) center/cover;color:white;font:700 clamp(12px,1.2vw,21px) Rajdhani,sans-serif;letter-spacing:.12em;display:flex;flex-direction:column;justify-content:space-between;padding:5vh 6vw;user-select:none}
+header,#select,#launch{display:flex;align-items:center;justify-content:space-between}
+strong{font:italic 900 1.2em Orbitron,sans-serif}
+strong i,b,small{color:#56fff2}
+strong i{font:italic 1000 1.35em Arial;letter-spacing:-.09em;margin-right:.4em}
+h1{font:italic 900 min(8.8vw,15vh)/.89 Orbitron,Arial,sans-serif;letter-spacing:-.065em;margin:2vh 0 5vh;transform:skew(-10deg);font-style:normal;text-shadow:0 .045em #542778}
+em{font-style:normal;color:#ff398d;background:linear-gradient(#ffad75,#ff167f 83%);background-clip:text;-webkit-text-fill-color:transparent;text-shadow:none;filter:drop-shadow(0 .045em #79136b)}
+button{cursor:pointer;color:white;background:#110e29bf;border:1px solid #ffffff50;font:inherit;touch-action:none}
+#launch,#select{width:min(32vw,54vh)}
+#launch{background:#53ffeb;color:#080723;padding:0 8%;height:10vh;font:italic 900 min(2vw,3.6vh) Orbitron,sans-serif;clip-path:polygon(5% 0,100% 0,95% 100%,0 100%);transition:.18s}
+#launch:hover{background:white;transform:translateX(5px)}
+#launch:disabled{opacity:.5;cursor:default}
+#select{margin-top:2vh;letter-spacing:.08em;font-size:min(1.15vw,2.2vh)}
+#select button{font:24px Arial;width:15%;height:6vh}
+#select button:hover,.pad button:active{background:#ac206c}
+footer{font-size:min(1vw,2vh);text-shadow:0 2px 4px black}
+.pad{position:absolute;bottom:2%;width:100%;display:flex;justify-content:space-around;touch-action:none}
+.pad button{font:bold 16px Arial;padding:2vh 3vw;border-radius:12px;user-select:none}
+@media(pointer:fine){.pad{display:none}}
+@media(orientation:portrait){
+#garage{background:linear-gradient(#07051c 20%,transparent 48%,#07051c 79%),url(/drive.png) 94% center/auto 55% no-repeat #07051c}
+section{display:flex;flex-direction:column;align-items:center;flex:1;padding-top:5vh}
+h1{font-size:14vw}
+#launch{margin-top:auto;font-size:5vw;height:8vh}
+#launch,#select{width:85vw}
+#select{font-size:3.5vw}
+footer{visibility:hidden}
+}
+#garage small{display:flex;gap:5px}
+#garage small button,.panel button{font:700 clamp(10px,1vw,18px) Rajdhani,sans-serif;letter-spacing:.07em;text-transform:uppercase;padding:.65em 1em;color:#a7fff8;background:#12122beb;border-color:#70eeff6b}
+#garage small button:hover,.panel button:hover,.panel button:focus-visible{color:#0c0c29;background:#65ffea}
+.panel{position:absolute;inset:0;margin:auto;z-index:80;background:#0b0922f7;color:white;text-align:center;width:min(92vw,470px);height:fit-content;max-height:96%;overflow:auto;border:1px solid #43eddc80;padding:3vh 2vw;box-shadow:0 0 0 100vmax #050418a8;font:600 16px Rajdhani,sans-serif;letter-spacing:.07em}
+.panel h2{font:900 italic clamp(22px,4vh,46px) Orbitron,sans-serif;color:#61ffef;margin-bottom:1vh}
+.panel button{margin:.4em;min-width:40%}
+.panel button:first-of-type{background:#5ffff0;color:#0e0923}
+.panel p{margin:2vh 0}
+.raceInfo{position:absolute;top:max(1%,(100% - 56.25vw)/2 + 1%);left:50%;transform:translateX(-50%);white-space:pre;text-transform:uppercase;background:#08071ede;padding:.65em 1.25em;color:white;font:700 min(1.15vw,2vh) Rajdhani,sans-serif;letter-spacing:.09em;pointer-events:none}
+.raceInfo:after{content:'';position:absolute;bottom:0;left:0;height:3px;width:var(--progress,0%);background:#4cfff2;box-shadow:0 0 9px cyan}
+@media(orientation:portrait){#garage small button{padding:.7em;font-size:3vw}.raceInfo{font-size:2.4vw;top:24%}.pad{flex-wrap:wrap;bottom:7%;gap:8px}.pad button{padding:2vh 5vw}}

@@ -1,3 +1,4 @@
+import { playMusic, soundtrack, route, settings, options } from '../race';
 // ============================================================
 // NEON ARCADE RACER — Game Scene (Main Orchestrator)
 // ============================================================
@@ -103,6 +104,32 @@ export class GameScene extends Phaser.Scene {
 
     // ---- Keys ----
     this.restartKey = this.input.keyboard!.addKey(KEYS.R);
+    this.buildRace();
+    const pad = document.createElement('div');
+    pad.className = 'pad';
+    document.querySelector('#phaser-container')!.append(pad);
+    const held = this.player.held;
+    for (const action of ['◀','▶','Brake','Drift','Nitro','Gas','Ⅱ']) {
+      const button = document.createElement('button');
+      button.textContent = action;
+      button.onpointerdown = event => {
+        event.preventDefault();
+        button.setPointerCapture(event.pointerId);
+        if (action === 'Ⅱ') this.togglePause();
+        else held.add(action);
+      };
+      button.onlostpointercapture = () => held.delete(action);
+      pad.append(button);
+    }
+    const onBlur = () => {
+      held.clear();
+      if (!this.gameOver && !this.pausedFlag && !this.player.crashed) this.togglePause();
+    };
+    window.addEventListener('blur', onBlur);
+    this.events.once('shutdown', () => {
+      pad.remove();
+      window.removeEventListener('blur', onBlur);
+    });
     this.pauseKey   = this.input.keyboard!.addKey(KEYS.ESC);
 
     // ---- Audio (resume on first interaction) ----
@@ -210,6 +237,15 @@ export class GameScene extends Phaser.Scene {
     }
     if (this.pausedFlag) return;
 
+    if (this.countdown > 0) {
+      this.countdown -= dt;
+      this.raceInfo.textContent = route().name + '  /  ' + Math.ceil(this.countdown) + '  /  GET READY';
+      this.roadRend.render(this.roadGen, 0, 0, 0, 1);
+      this.traffic.render(this.player, this.roadRend);
+      this.playerCar.update(dt, this.roadRend);
+      return;
+    }
+    this.elapsed += dt;
     // ---- Get road data at camera position ----
     const cameraSegIdx = Math.floor(this.player.cameraZ / SEGMENT_LENGTH);
     const curSeg = this.roadGen.getSegment(cameraSegIdx);
@@ -230,6 +266,8 @@ export class GameScene extends Phaser.Scene {
     // ---- Update traffic (world time scale applies) ----
     this.traffic.update(dt, this.player, this.worldTimeScale);
     this.traffic.render(this.player, this.roadRend);
+    this.renderCourse();
+    if (this.gameOver) return;
 
     // ---- Update power-ups ----
     this.powerUps.update(dt, this.player, this.score, this.traffic);
@@ -280,18 +318,140 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  private pauseOverlay?: Phaser.GameObjects.Text;
+
+  private elapsed = 0;
+  private countdown = 0;
+  private panel!: HTMLDivElement;
+  private raceInfo!: HTMLDivElement;
+  private hazards!: Phaser.GameObjects.Graphics;
+  private hit = new Set<number>();
+
+  private buildRace() {
+    this.elapsed = 0;
+    this.countdown = settings.sprint ? 3 : 0;
+    this.hit.clear();
+    this.hazards = this.add.graphics().setDepth(13);
+    this.raceInfo = document.createElement('div');
+    this.raceInfo.className = 'raceInfo';
+    this.panel = document.createElement('div');
+    this.panel.className = 'panel';
+    this.panel.hidden = true;
+    document.querySelector('#phaser-container')!.append(this.raceInfo, this.panel);
+    this.events.once('shutdown', () => {
+      this.raceInfo.remove();
+      this.panel.remove();
+      this.audio.destroy();
+    });
+  }
+
+  private renderCourse() {
+    const g = this.hazards.clear();
+    const z = this.player.cameraZ;
+    const length = route().km * 46000;
+    const position = this.traffic.getPosition(z);
+    const progress = Math.min(z / length, 1);
+    const nitro = this.player.nitroCooldown;
+    const status = nitro > 0 ? nitro.toFixed(1) + 's' : this.player.speedFraction > .25 ? 'READY' : 'BUILD SPEED';
+    const label = settings.sprint ? position + '/4  ·  ' + Math.round(progress * 100) + '%' : 'ENDLESS';
+    this.raceInfo.textContent = route().name + '   /   ' + label + '   /   ' + this.elapsed.toFixed(1) + 's   /   N₂O ' + status;
+    this.raceInfo.style.setProperty('--progress', progress * 100 + '%');
+    const spacing = settings.expert ? 6800 : 9600;
+    const first = Math.max(1, Math.floor(z / spacing));
+    for (let i = first + 3; i >= first; i--) {
+      const worldZ = i * spacing;
+      if (this.hit.has(i) || settings.sprint && worldZ >= length - 4000) continue;
+      const lane = -.75 + .5 * ((i * 3 + settings.track) % 4);
+      const point = this.roadRend.getWorldZScreenPos(worldZ, z, lane);
+      if (!point || point.y > 740) continue;
+      const {x,y,scale} = point;
+      const w = Math.max(5, scale * 102000);
+      const oil = i % 3 === 0;
+      if (oil) {
+        g.fillStyle(0x070719).fillEllipse(x,y,w*1.65,w*.42);
+        g.lineStyle(2,0xaa66ff).strokeEllipse(x,y,w*1.65,w*.42);
+        g.fillStyle(0xb08aff,.65).fillEllipse(x-w*.24,y-w*.06,w*.55,w*.05);
+      } else {
+        g.fillStyle(0x090720).fillRect(x-w*.5,y-w*.42,w,w*.42);
+        for (let n = 0; n < 6; n++) {
+          const left = x - w*.5 + n*w/6;
+          g.fillStyle(n%2 ? 0xffffff : 0xff561a).fillRect(left,y-w*.34,w/6,w*.22);
+        }
+        for (const side of [-1,1]) {
+          g.fillStyle(0xffbc37).fillCircle(x+side*w*.4,y-w*.45,w*.055);
+        }
+      }
+      if (Math.abs(worldZ-z-1050) < 210 && Math.abs(this.player.lateralPos-lane) < .15 && !this.player.crashed) {
+        this.hit.add(i);
+        if (!this.player.invincible && !this.player.isBoostActive) {
+          this.player.speed *= oil ? .8 : .54;
+          this.player.lateralVel += oil ? (lane > 0 ? -4 : 4) : 0;
+          this.fx.triggerNearMissShake();
+          this.audio.playNearMiss();
+        }
+      }
+    }
+    this.hit.delete(first - 1);
+    if (!settings.sprint) return;
+    const finish = this.roadRend.getWorldZScreenPos(length + 1000,z,0);
+    if (finish) {
+      for (let n = -16; n < 16; n++) {
+        for (let row = 0; row < 2; row++) {
+          const pt = this.roadRend.getWorldZScreenPos(length + 1000,z,n/16);
+          if (!pt) continue;
+          const size = finish.scale * 80000;
+          g.fillStyle((n+row)%2 ? 0xffffff : 0x09091c).fillRect(pt.x,pt.y-row*size*.36,size+1,size*.36+1);
+        }
+      }
+    }
+    if (z >= length && !this.player.crashed) {
+      this.gameOver = true;
+      this.endGame(true);
+    }
+  }
+
+  private showPanel(title: string, detail: string, paused: boolean) {
+    this.panel.hidden = false;
+    this.panel.classList.toggle('paused', paused);
+    this.panel.replaceChildren();
+    const heading = document.createElement('h2');
+    heading.textContent = title;
+    const stats = document.createElement('p');
+    stats.textContent = detail;
+    this.panel.append(heading, stats);
+    const action = (text: string, handler: () => void) => {
+      const button = document.createElement('button');
+      button.textContent = text;
+      button.onclick = handler;
+      this.panel.append(button);
+    };
+    if (paused) action('Resume', () => this.togglePause());
+    action('Restart', () => {
+      playMusic();
+      this.scene.restart({skinId: this.skinId});
+    });
+    action('Garage', () => {
+      soundtrack.pause();
+      this.scene.start(SCENE.MENU);
+    });
+    if (paused) options(this.panel);
+  }
+
   private togglePause(): void {
     this.pausedFlag = !this.pausedFlag;
     if (this.pausedFlag) {
-      // Show a simple pause overlay
+      soundtrack.pause();
       this.audio.toggleMute();
+      this.showPanel('Paused', route().name, true);
     } else {
+      this.panel.hidden = true;
+      playMusic();
       this.audio.toggleMute();
       this.audio.resume();
     }
   }
 
-  private endGame(): void {
+  private endGame(finished = false): void {
     const score = this.score.score;
     const dist  = this.score.distance / 46000; // km
 
@@ -305,16 +465,16 @@ export class GameScene extends Phaser.Scene {
     saveHighScore(entry);
     checkAndUnlockSkins(score);
 
-    // Transition
-    this.cameras.main.fade(180, 0, 0, 0);
-    this.time.delayedCall(180, () => {
-      this.audio.destroy();
-      this.scene.start(SCENE.GAME_OVER, {
-        score: Math.floor(score),
-        distance: parseFloat(dist.toFixed(2)),
-        skinId: this.skinId,
-      });
-    });
+    this.audio.destroy();
+    soundtrack.pause();
+    const place = this.traffic.getPosition(this.player.cameraZ);
+    const recordKey = 'sprint-' + settings.track + '-' + this.skinId + '-' + settings.expert;
+    const best = Number(localStorage.getItem(recordKey)) || Infinity;
+    const record = finished && this.elapsed < best;
+    if (record) localStorage.setItem(recordKey, String(this.elapsed));
+    this.showPanel(finished ? 'Finish · ' + place + '/4' : 'Crashed',
+      route().name + ' · ' + dist.toFixed(2) + ' km · ' + this.elapsed.toFixed(2) +
+      ' s · ' + entry.score.toLocaleString() + ' pts' + (record ? ' · Personal best' : ''), false);
   }
 
   shutdown(): void {

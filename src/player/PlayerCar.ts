@@ -7,8 +7,8 @@ import type { Player } from './Player';
 import { CAR_SKINS, COLORS, GAME_WIDTH, GAME_HEIGHT } from '../constants';
 import { lerp } from '../utils/Math';
 
-const CAR_W = 84;
-const CAR_H = 46;
+const CAR_W = 112;
+const CAR_H = 59;
 
 export class PlayerCar {
   private scene:   Phaser.Scene;
@@ -55,15 +55,13 @@ export class PlayerCar {
     this.chromaB     = scene.add.graphics().setDepth(50).setAlpha(0);
   }
 
-  update(dt: number, roadRenderer: {
-    getPlayerScreenX: (lat: number, d: number) => number;
-    getPlayerScreenY: (d: number) => number;
-  }): void {
+  update(dt: number, roadRenderer: import('../road/RoadRenderer').RoadRenderer): void {
     const skin = CAR_SKINS[this.player.skinIndex] ?? CAR_SKINS[0];
     const speedFrac = this.player.speedFraction;
 
-    const rawRoadX = roadRenderer.getPlayerScreenX(this.player.lateralPos, 3);
-    const rawRoadY = roadRenderer.getPlayerScreenY(4);
+    const anchor = roadRenderer.getWorldZScreenPos(this.player.cameraZ + 1000, this.player.cameraZ, this.player.lateralPos);
+    const rawRoadX = anchor?.x ?? GAME_WIDTH / 2;
+    const rawRoadY = anchor?.y ?? 630;
 
     // 1:1 Immediate horizontal response — 0ms steering latency
     const carX = rawRoadX;

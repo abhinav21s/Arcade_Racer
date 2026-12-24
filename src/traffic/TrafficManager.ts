@@ -1,3 +1,4 @@
+import { settings } from '../race';
 // ============================================================
 // NEON ARCADE RACER — Traffic Manager
 // ============================================================
@@ -26,7 +27,7 @@ const SPAWN_DISTANCE_AHEAD = SEGMENT_LENGTH * 16; // Spawn ahead in draw distanc
 const RECYCLE_BEHIND = -SEGMENT_LENGTH * 6;
 
 // Exact front bumper offset in world units from player camera position
-export const PLAYER_BUMPER_OFFSET_Z = SEGMENT_LENGTH * 3.2;
+export const PLAYER_BUMPER_OFFSET_Z = SEGMENT_LENGTH * 5.6;
 
 export class TrafficManager {
   private scene:    Phaser.Scene;
@@ -46,6 +47,43 @@ export class TrafficManager {
     // Pre-populate pool
     for (let i = 0; i < TRAFFIC_POOL_SIZE; i++) {
       this.cars.push(this.createCar(false));
+    }
+  }
+
+  private cameraZ = 0;
+  readonly rivals = [0, 2, 3].map((lane, index) => {
+    const car = this.createCar(true);
+    car.type = 'fast';
+    car.worldZ = 1000 + index * 160;
+    car.lateralPos = car.targetLateralPos = laneTolateralPos(lane);
+    car.lane = lane;
+    car.speed = 0;
+    car.color = [0xff2359, 0x50ffcb, 0xffc32b][index];
+    car.accentColor = 0xffffff;
+    return car;
+  });
+
+  getPosition(z: number) {
+    return 1 + this.rivals.filter(car => car.worldZ > z + 1000).length;
+  }
+
+  private updateRivals(player: Player, dt: number) {
+    for (const [i, car] of this.rivals.entries()) {
+      const gap = car.worldZ - player.cameraZ - 1000;
+      const pace = [.82, .91, .97][i] + (settings.expert ? .055 : 0);
+      const ahead = this.cars.find(other => other.active && other.worldZ > car.worldZ &&
+        other.worldZ < car.worldZ + 3500 && Math.abs(other.lateralPos - car.lateralPos) < .23);
+      if (ahead && !car.isChangingLane) car.laneChangeTimer = 0;
+      this.updateCarAI(car, dt);
+      const target = ahead && ahead.worldZ - car.worldZ < 950 ? ahead.speed :
+        player.baseMaxSpeed * (pace + .035 * Math.sin(car.worldZ / 5000 + i));
+      car.speed += Phaser.Math.Clamp(target - car.speed, -6200 * dt, (1850 + i * 170) * dt);
+      car.worldZ += car.speed * dt;
+      if (Math.abs(gap) < 210 && Math.abs(player.lateralPos - car.lateralPos) < .15 && !player.invincible) {
+        player.speed *= .72;
+        player.lateralVel = player.lateralPos < car.lateralPos ? -1 : 1;
+        player.setInvincible(.65);
+      }
     }
   }
 
@@ -105,6 +143,8 @@ export class TrafficManager {
     // Stagger spawn depth so cars never form artificial straight walls
     const depthStagger = (0.50 + Math.random() * 0.75) * SPAWN_DISTANCE_AHEAD;
 
+    if (this.cars.some(other => other.active && other.lane === lane &&
+      Math.abs(other.worldZ - cameraZ - depthStagger) < 1800)) return;
     car.type             = type;
     car.lane             = lane;
     car.lateralPos       = lat;
@@ -130,7 +170,9 @@ export class TrafficManager {
     const speedFraction = player.speedFraction;
 
     // Adjust spawn interval based on player speed
-    this.spawnInterval = Math.max(0.65, 1.6 - speedFraction * 0.85);
+    this.cameraZ = cameraZ;
+    if (settings.sprint) this.updateRivals(player, effDt);
+    this.spawnInterval = Math.max(.7, 1.6 - speedFraction * .85) * (settings.expert ? .73 : 1);
 
     // Spawn timer
     this.spawnTimer += dt;
@@ -185,6 +227,14 @@ export class TrafficManager {
       // Decide whether to shift lane
       if (Math.random() < 0.45) {
         const dir = (car.lane === 0) ? 1 : (car.lane === 3) ? -1 : (Math.random() < 0.5 ? 1 : -1);
+        const next = car.lane + dir;
+        const blocked = this.cars.some(other => other !== car && other.active &&
+          (other.lane === next || Math.abs(other.lateralPos - laneTolateralPos(next)) < .28) &&
+          Math.abs(other.worldZ - car.worldZ) < 1600);
+        if (blocked || Math.abs(car.worldZ - this.cameraZ - PLAYER_BUMPER_OFFSET_Z) < 1900) {
+          car.laneChangeTimer = 1;
+          return;
+        }
         car.lane += dir;
         car.targetLateralPos = laneTolateralPos(car.lane);
         car.isChangingLane = true;
@@ -262,13 +312,12 @@ export class TrafficManager {
 
     const cameraZ = player.cameraZ;
 
-    for (const car of this.cars) {
-      if (!car.active) continue;
+    for (const car of (settings.sprint ? this.cars.concat(this.rivals) : this.cars).filter(car => car.active).sort((a,b) => b.worldZ - a.worldZ)) {
       const pos = roadRenderer.getWorldZScreenPos(car.worldZ, cameraZ, car.lateralPos);
       if (!pos) continue;
 
       const cfg = TRAFFIC_CAR_CONFIGS[car.type];
-      const scale = pos.scale * 765;
+      const scale = pos.scale * 1000;
       const cw = Math.max(cfg.w * scale, 6);
       const ch = Math.max(cfg.h * scale, 4);
       const cx = pos.x;
@@ -277,6 +326,9 @@ export class TrafficManager {
       if (cy < 0 || cy > 720 + ch) continue;
 
       this.drawTrafficVehicle(g, car, cx, cy, cw, ch);
+      if (this.rivals.includes(car)) {
+        g.fillStyle(car.color).fillTriangle(cx - 7, cy - ch - 12, cx + 7, cy - ch - 12, cx, cy - ch - 4);
+      }
     }
   }
 

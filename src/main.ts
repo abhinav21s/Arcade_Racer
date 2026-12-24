@@ -41,7 +41,7 @@ function soundtrack(song:number) {
 const fmt=(s:number)=>Math.floor(s/60)+':'+(s%60).toFixed(2).padStart(5,'0');
 const pad=(n:number)=>String(n).padStart(2,'0');
 const mix=T.MathUtils.damp;
-let mode='intro',tab='Garage',elapsed=0,clock=0,selection=profile.car;
+let mode='intro',tab='Hideout',elapsed=0,clock=0,selection=profile.car;
 let hero:Vehicle,reflection:T.Group,road:Circuit;
 let field:Driver[]=[];
 let driver:Driver;
@@ -51,7 +51,7 @@ let loadToken=0;
 const held=new Set<string>();
 const up=v(0,1,0);
 const logo='<div class="logo"><i class="mark"></i><strong>NEON <span>ARCADE RACER</span></strong></div>';
-const tabs=['Garage','Circuits','Music','Controls','Settings'];
+const tabs=['Hideout','Routes','Music','Controls','Settings'];
 const locked=()=>selection===2&&!profile.won;
 const record=()=>[profile.track,profile.car,profile.expert].join('-');
 function resize(){
@@ -87,7 +87,7 @@ function choices(group:string,labels:string[],value:number){
 const toggle=(group:string,name:string,value:boolean)=>'<label>'+name+button(group,value?'On':'Off','switch '+(value?'on':''))+'</label>';
 function content() {
   const car=cars[selection];
-  if(tab==='Garage') return `
+  if(tab==='Hideout') return `
     <section class="spec">
       <div class="eyebrow"><b>0${selection+1}</b> / 03　 ·　 ${car.make}</div>
       <h1>${car.name}</h1>
@@ -95,11 +95,11 @@ function content() {
       <div class="swatches">${paints.map((c,i)=>button('paint:'+i,'<i style="background:'+c+'"></i><span class="sr">Paint '+(i+1)+'</span>',c===profile.colors[selection]?'active':'' )).join('')}</div>
     </section>
     <div class="orbit">${button('prev','‹')}<span>DRAG TO ROTATE　 /　 SCROLL TO ZOOM</span>${button('next','›')}</div>`;
-  if(tab==='Circuits') return `<section class="drawer"><small>RACE SETUP</small><h2>Circuits</h2>
+  if(tab==='Routes') return `<section class="drawer"><small>RACE SETUP</small><h2>Circuits</h2>
     ${tracks.map((track,i)=>button('track:'+i,`<svg viewBox="-20 -20 140 104"><path d="${outline(i)}"/></svg><span>${track.name}<small>${track.location}　 ·　 ${track.path.length} TURNS</small></span>`,i===profile.track?'route chosen':'route')).join('')}
     </section>`;
   if(tab==='Music') return `<section class="drawer"><small>SOUNDTRACK</small><h2>Music</h2>
-    <label>Garage</label>${choices('menu',songs,profile.menu)}
+    <label>Hideout</label>${choices('menu',songs,profile.menu)}
     <label>Race</label>${choices('race',songs,profile.race)}
     <label>Volume<input aria-label="Music volume" type="range" min="0" max="100" value="${profile.volume*100}"></label>
     ${toggle('motor','Engine sound',profile.motor)}</section>`;
@@ -121,7 +121,7 @@ function outline(i:number) {
   const curve=new T.CatmullRomCurve3(pts.map(([a,,b])=>v((a-x)*scale,0,(b-z)*scale)),true);
   return curve.getPoints(100).map((p,n)=>(n?'L':'M')+p.x.toFixed(1)+' '+p.z.toFixed(1)).join('')+'Z';
 }
-function menu(name='Garage') {
+function menu(name='Hideout') {
   tab=name;
   mode='menu';
   held.clear();
@@ -132,8 +132,8 @@ function menu(name='Garage') {
     ${content()}
     <footer>
     <div class="switchcar">${button('prev','‹')} <span>${cars[selection].make}　 /　 ${cars[selection].name}</span> ${button('next','›')}</div>
-    ${button('tab:Circuits','<svg viewBox="-20 -20 140 104"><path d="'+outline(profile.track)+'"/></svg><span><small>2 LAPS　 /　 '+track.location+'</small>'+track.name+'</span>','route')}
-    ${button(locked()?'locked':'start',locked()?'Win a race to unlock':'Start Race　 ❯','cta')}
+    ${button('tab:Routes','<svg viewBox="-20 -20 140 104"><path d="'+outline(profile.track)+'"/></svg><span><small>2 LAPS　 /　 '+track.location+'</small>'+track.name+'</span>','route')}
+    ${button(locked()?'locked':'start',locked()?'Win a race to unlock':'Run the streets　 ❯','cta')}
     </footer>`;
   ui.querySelector('input')?.addEventListener('input',e=>{
     profile.volume=Number((e.target as HTMLInputElement).value)/100;
@@ -156,7 +156,7 @@ async function start() {
   soundtrack(profile.race);
   engine.volume=0;
   if(profile.motor) engine.play().catch(()=>{});
-  ui.innerHTML='<div class="splash">PREPARING GRID<span>'+tracks[profile.track].name+'</span></div>';
+  ui.innerHTML='<div class="splash">ASSEMBLING CREW<span>'+tracks[profile.track].name+'</span></div>';
   await new Promise(resolve=>setTimeout(resolve,40));
   renderer.shadowMap.enabled=profile.quality>0;
   renderer.shadowMap.type=T.PCFSoftShadowMap;
@@ -229,7 +229,7 @@ function pause() {
   held.clear();
   music.pause();engine.pause();
   ui.innerHTML=`<section class="modal"><small>${tracks[profile.track].name}</small><h2>Paused</h2>
-  ${button('resume','Resume','cta')}${button('restart','Restart')}${button('garage','Garage')}
+  ${button('resume','Resume','cta')}${button('restart','Restart')}${button('garage','Hideout')}
   ${toggle('assist','Auto throttle',profile.assist)}${toggle('motor','Engine sound',profile.motor)}
   <label>Race music</label>${choices('race',songs,profile.race)}</section>`;
 }
@@ -249,7 +249,7 @@ function finish() {
   <p>${fmt(driver.finish)}　 ·　 ${driver.finish<best?'Personal best':'Best '+fmt(best)}</p>
   ${[...field].sort((a,b)=>(a.finish||Infinity)-(b.finish||Infinity)||b.z-a.z).map((r,i)=>'<label>'+pad(i+1)+'　'+(r===driver?'You':['','Vega','Kai','Luca'][r.seed])+'　 /　 '+cars[r.spec].name+'<b>'+(r.finish?fmt(r.finish):Math.round(road.length*2-r.z)+' m left')+'</b></label>').join('')}
   <p>${unlocked?'Unlocked　 /　 458 Apex':''}</p>
-  ${button('restart','Race again','cta')}${button('garage','Garage')}${button('circuits','Circuits')}</section>`;
+  ${button('restart','Race again','cta')}${button('garage','Hideout')}${button('circuits','Routes')}</section>`;
 }
 
 
@@ -370,7 +370,7 @@ function action(code:string){
     return;
   }
   if(key==='garage'||key==='circuits'){
-    leave();menu(key==='garage'?'Garage':'Circuits');
+    leave();menu(key==='garage'?'Hideout':'Routes');
     soundtrack(profile.menu);return;
   }
   if(key==='restart'){leave();start().catch(failure);return;}
@@ -477,7 +477,7 @@ function drawGarage(dt:number) {
   const smooth=t*t*(3-2*t);
   const az=intro?-.61-1.67*smooth:angle;
   const el=intro?.092+.098*smooth:elevation;
-  const focus=tab==='Garage'?distance:Math.max(distance,7.6);
+  const focus=tab==='Hideout'?distance:Math.max(distance,7.6);
   const radius=(intro?3.1+3.85*smooth:focus)*Math.max(1,1.53/camera.aspect);
   if(!intro&&!dragging&&clock-inputStart>7) angle+=dt*.033;
   camera.fov=39;
@@ -485,7 +485,7 @@ function drawGarage(dt:number) {
   camera.position.set(Math.sin(az)*radius*Math.cos(el),.59+Math.sin(el)*radius,Math.cos(az)*radius*Math.cos(el));
   camera.lookAt(0,.58,0);
   camera.setViewOffset(innerWidth,innerHeight,
-    mode==='menu' && tab!=='Garage' && innerWidth>innerHeight ? -innerWidth*.19 : 0,
+    mode==='menu' && tab!=='Hideout' && innerWidth>innerHeight ? -innerWidth*.19 : 0,
     0,innerWidth,innerHeight);
   renderer.render(garage,camera);
   if(intro && t===1)menu();

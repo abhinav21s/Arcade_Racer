@@ -17,7 +17,7 @@ export function scene() {
   s.environment = env;
   s.environmentIntensity = .69;
   s.background = new T.Color(0x101217);
-  s.add(new T.HemisphereLight(0xfff9ee,0x737e96,.94));
+  s.add(new T.HemisphereLight(0xaccbff,0x493a78,.56));
   return s;
 }
 
@@ -71,16 +71,17 @@ export function batch(parent:T.Object3D) {
 
 export function showroom() {
   const hall=scene();
+  hall.environmentIntensity=.41;
   const shell=new T.Group();
   hall.add(shell);
-  const steel=surface(0x20232a,.41,.67);
-  const rib=surface(0x363b43,.49,.6);
-  const lamp=lit(0xf0faff);
+  const steel=surface(0x101422,.41,.67);
+  const rib=surface(0x222733,.49,.6);
+  const lamp=lit(0x35ecff);
   const amber=lit(0xff5224);
   const concrete=grit(152,38);
   concrete.repeat.set(14,14);
   const floor=new T.Mesh(new T.PlaneGeometry(64,64),new T.MeshStandardMaterial({
-    map:concrete,color:0x373d48,metalness:.45,roughness:.32,transparent:true,opacity:.88
+    map:concrete,color:0x141925,metalness:.45,roughness:.32,transparent:true,opacity:.88
   }));
   floor.rotation.x=-Math.PI/2;
   floor.position.y=-.003;
@@ -139,9 +140,9 @@ export function showroom() {
     hall.add(banner);
   }
   batch(shell);
-  const key=new T.DirectionalLight(0xfff6e2,1.68);
+  const key=new T.DirectionalLight(0xff6840,1.15);
   key.position.set(5,7,-4);
-  const rim=new T.DirectionalLight(0xbddaff,1.65);
+  const rim=new T.DirectionalLight(0x11ddff,1.75);
   rim.position.set(-5,3,2);
   hall.add(key,rim);
   return hall;

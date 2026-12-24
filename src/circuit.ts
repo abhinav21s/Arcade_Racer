@@ -3,11 +3,11 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {v,scene,lit,texture,grit,surface,box,batch} from './world';
 
 export const tracks=[
-  {name:'Azure Coast',location:'ITALY',sky:['#2864ab','#a2deff','#ffe6bd'],grass:0x809843,rock:'#617487',sun:0xffefd4,
+  {name:'Pulse District',location:'DOWNTOWN',sky:['#020415','#0b1328','#15233e'],grass:0x2a324a,rock:'#182242',sun:0xaffaff,
    path:[[0,0,150],[0,0,-110],[40,4,-200],[190,9,-215],[256,7,-120],[205,2,-32],[177,0,60],[250,4,175],[140,1,235],[15,0,212]]},
-  {name:'Summit Pass',location:'SWITZERLAND',sky:['#1e3960','#72accb','#effcff'],grass:0x49725a,rock:'#445570',sun:0xe4f5ff,
+  {name:'Freight Line',location:'INDUSTRIAL',sky:['#020415','#0b1328','#15233e'],grass:0x2a324a,rock:'#182242',sun:0xff8c52,
    path:[[0,0,140],[0,0,-90],[-83,9,-175],[-60,14,-278],[90,22,-298],[165,21,-220],[130,15,-93],[233,11,-60],[305,5,-135],[398,0,-69],[383,0,105],[265,6,190],[136,8,120],[57,3,238],[4,0,210]]},
-  {name:'Crimson Valley',location:'UNITED STATES',sky:['#30244b','#ed6746','#ffdb85'],grass:0xb56c44,rock:'#602f3d',sun:0xffad6c,
+  {name:'Blackwater',location:'DOCKLANDS',sky:['#020415','#0b1328','#15233e'],grass:0x2a324a,rock:'#182242',sun:0xb087ff,
    path:[[0,0,150],[0,0,-130],[70,4,-230],[203,8,-180],[292,0,-272],[422,3,-220],[436,10,-75],[330,11,-14],[154,4,-56],[95,0,36],[221,7,138],[267,9,268],[118,4,295],[5,0,223]]}
 ];
 export class Circuit {
@@ -37,10 +37,10 @@ export class Circuit {
       const b=this.route.getTangentAt((u+5/this.length)%1);
       this.turns.push((a.x*b.z-a.z*b.x)/10);
     }
-    new T.TextureLoader().load('./sky'+id+'.webp',image=>{
+    new T.TextureLoader().load('./night-city.webp',image=>{
       if(this.disposed){image.dispose();return;}
       const panorama=texture(4096,2048,c=>{
-        const y=[361,340,359][id];
+        const y=225;
         const width=2048;
         const height=Math.round(image.image.height*width/image.image.width);
         const top=1024-Math.round(height*y/412);
@@ -58,14 +58,14 @@ export class Circuit {
       const reflections=texture(1024,512,c=>c.drawImage(panorama.image,0,0,1024,512));
       reflections.mapping=T.EquirectangularReflectionMapping;
       this.world.environment=reflections;
-      this.world.environmentIntensity=.66;
+      this.world.environmentIntensity=1.08;
       image.dispose();
     });
     this.world.background=new T.Color(track.sky[1]);
-    this.world.fog=new T.FogExp2(track.sky[2],.0032);
+    this.world.fog=new T.FogExp2(track.sky[2],.0055);
     const sun=this.keyLight;
     sun.color.set(track.sun);
-    sun.intensity=id===2?1.85:2.75;
+    sun.intensity=1.45;
     sun.shadow.mapSize.set(1024,1024);
     Object.assign(sun.shadow.camera,{left:-24,right:24,top:24,bottom:-24,near:30,far:245});
     sun.shadow.camera.updateProjectionMatrix();
@@ -87,7 +87,7 @@ export class Circuit {
       ctx.fillStyle=path;ctx.fillRect(x-26,0,52,512);
     }
     asphalt.anisotropy=8;
-    this.strip(-7,7,0,new T.MeshStandardMaterial({map:asphalt,roughness:.78,metalness:.06,bumpMap:asphalt,bumpScale:.012}),10);
+    this.strip(-7,7,0,new T.MeshStandardMaterial({map:asphalt,roughness:.24,metalness:.48,bumpMap:asphalt,bumpScale:.012}),10);
     const terrain=new T.MeshStandardMaterial({color:track.grass,map:grit(187,75),roughness:1});
     this.strip(id===0?-11:-23,23,-.11,terrain,13);
     for (const side of [-1,1]) {

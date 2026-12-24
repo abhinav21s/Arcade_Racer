@@ -2,19 +2,16 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   base: './',
+  publicDir: 'race-assets',
   build: {
-    outDir: 'dist',
-    assetsDir: 'assets',
     rollupOptions: {
       output: {
-        manualChunks: {
-          phaser: ['phaser']
+        manualChunks(id) {
+          if (id.includes('/three/examples/')) return 'loaders';
+          if (id.includes('/three/build/')) return 'three';
         }
       }
     }
   },
-  server: {
-    port: 5173,
-    open: true
-  }
+  server: { port: 5173, open: true }
 });

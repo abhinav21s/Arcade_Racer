@@ -1,53 +1,532 @@
-// ============================================================
-// NEON ARCADE RACER — Main Entry Point
-// ============================================================
+import '@fontsource/barlow-condensed/latin-800-italic.css';
+import '@fontsource/rajdhani/latin-600.css';
+import '@fontsource/rajdhani/latin-700.css';
+import './neon.css';
+import * as T from 'three';
+import {renderer, showroom, v} from './world';
+import {softShadow,vehicle,cars,paints,Vehicle} from './motor';
+import {tracks,Circuit} from './circuit';
+import {Driver,contact,Commands} from './driving';
 
-import Phaser from 'phaser';
-import { BootScene }    from './scenes/BootScene';
-import { MenuScene }    from './scenes/MenuScene';
-import { GameScene }    from './scenes/GameScene';
-import { GameOverScene }from './scenes/GameOverScene';
-import { GAME_WIDTH, GAME_HEIGHT } from './constants';
+const ui=document.querySelector<HTMLElement>('#ui')!;
+const canvas=renderer.domElement;
+const camera=new T.PerspectiveCamera(41,1,.08,1400);
+const garage=showroom();
+const saveKey='neon-motorsport-v1';
+const defaults={car:0,track:0,colors:cars.map(c=>c.paint),won:false,menu:0,race:1,volume:.42,
+  motor:true,assist:true,quality:1,expert:false,view:0,best:{} as Record<string,number>};
+function getProfile():typeof defaults {
+  try {return {...defaults,...JSON.parse(localStorage.getItem(saveKey) || '{}')};}
+  catch {return defaults;}
+}
+const profile=getProfile();
+const save=()=>{try{ localStorage.setItem(saveKey,JSON.stringify(profile)); }catch{}};
+const music=new Audio();
+music.loop=true;
+music.volume=profile.volume;
+const engine=new Audio('./engine.wav');
+engine.loop=true;
+engine.preservesPitch=false;
+const songs=['After Hours','Night Drive','Off'];
+const musicFiles=['./lounge.mp3','./night.mp3'];
+let playing=-1;
+function soundtrack(song:number) {
+  if(playing!==song) {
+    music.pause();
+    if(song!==2) music.src=musicFiles[song];
+    playing=song;
+  }
+  if(song!==2) music.play().catch(()=>{});
+}
+const fmt=(s:number)=>Math.floor(s/60)+':'+(s%60).toFixed(2).padStart(5,'0');
+const pad=(n:number)=>String(n).padStart(2,'0');
+const mix=T.MathUtils.damp;
+let mode='intro',tab='Garage',elapsed=0,clock=0,selection=profile.car;
+let hero:Vehicle,reflection:T.Group,road:Circuit;
+let field:Driver[]=[];
+let driver:Driver;
+let angle=-2.28,elevation=.19,distance=6.95;
+let inputStart=0,initialCamera=true;
+let loadToken=0;
+const held=new Set<string>();
+const up=v(0,1,0);
+const logo='<div class="logo"><i class="mark"></i><strong>NEON <span>ARCADE RACER</span></strong></div>';
+const tabs=['Garage','Circuits','Music','Controls','Settings'];
+const locked=()=>selection===2&&!profile.won;
+const record=()=>[profile.track,profile.car,profile.expert].join('-');
+function resize(){
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setPixelRatio(Math.min(devicePixelRatio,[.8,1.35,2][profile.quality]));
+  renderer.setSize(innerWidth,innerHeight,false);
+}
+window.addEventListener('resize',resize);
+resize();
 
-const config: Phaser.Types.Core.GameConfig = {
-  type: Phaser.WEBGL,
-  width:  GAME_WIDTH,
-  height: GAME_HEIGHT,
-  backgroundColor: '#000000',
-  parent: 'phaser-container',
-  scale: {
-    mode:       Phaser.Scale.FIT,
-    autoCenter: Phaser.Scale.CENTER_BOTH,
-    width:      GAME_WIDTH,
-    height:     GAME_HEIGHT,
-  },
-  render: {
-    antialias:      false,   // Crisp pixels for neon art
-    pixelArt:       false,
-    roundPixels:    true,
-    powerPreference:'high-performance',
-    batchSize:      4096,
-  },
-  fps: {
-    target: 60,
-    forceSetTimeOut: false,
-    smoothStep: true,
-  },
-  scene: [BootScene, MenuScene, GameScene, GameOverScene],
-  input: {
-    keyboard: true,
-    mouse:    true,
-    touch:    false,   // Desktop only
-    gamepad:  false,
-  },
-  audio: {
-    disableWebAudio: false,  // We manage Web Audio ourselves but Phaser's context is used
-    context: undefined,
-  },
-  physics: {
-    default: 'arcade',
-    arcade: { debug: false },
-  },
+async function inspectCar() {
+  const current=++loadToken;
+  const next=await vehicle(selection,profile.colors[selection]);
+  if(current!==loadToken){ next.dispose(); return; }
+  if(hero) {
+    garage.remove(hero.root,reflection);
+    hero.dispose();
+  }
+  hero=next;
+  hero.paint.color.set(profile.colors[selection]);
+  reflection=hero.body.clone();
+  reflection.scale.y=-1;
+  garage.add(hero.root,reflection);
+}
+
+function button(action:string,label:string,cls='') {
+  return '<button data-action="'+action+'" class="'+cls+'">'+label+'</button>';
+}
+function choices(group:string,labels:string[],value:number){
+  return '<div class="choices">'+labels.map((label,i)=>button(group+':'+i,label,i===value?'chosen':'')).join('')+'</div>';
+}
+const toggle=(group:string,name:string,value:boolean)=>'<label>'+name+button(group,value?'On':'Off','switch '+(value?'on':''))+'</label>';
+function content() {
+  const car=cars[selection];
+  if(tab==='Garage') return `
+    <section class="spec">
+      <div class="eyebrow"><b>0${selection+1}</b> / 03　 ·　 ${car.make}</div>
+      <h1>${car.name}</h1>
+      <div class="stats">${[['TOP SPEED',car.speed+' km/h'],['0–100 KM/H',(28.4/car.accel).toFixed(1)+' s'],['GRIP',(car.grip/9.81).toFixed(2)+' g']].map(([key,val])=>'<span>'+key+'<strong>'+val+'</strong></span>').join('')}</div>
+      <div class="swatches">${paints.map((c,i)=>button('paint:'+i,'<i style="background:'+c+'"></i><span class="sr">Paint '+(i+1)+'</span>',c===profile.colors[selection]?'active':'' )).join('')}</div>
+    </section>
+    <div class="orbit">${button('prev','‹')}<span>DRAG TO ROTATE　 /　 SCROLL TO ZOOM</span>${button('next','›')}</div>`;
+  if(tab==='Circuits') return `<section class="drawer"><small>RACE SETUP</small><h2>Circuits</h2>
+    ${tracks.map((track,i)=>button('track:'+i,`<svg viewBox="-20 -20 140 104"><path d="${outline(i)}"/></svg><span>${track.name}<small>${track.location}　 ·　 ${track.path.length} TURNS</small></span>`,i===profile.track?'route chosen':'route')).join('')}
+    </section>`;
+  if(tab==='Music') return `<section class="drawer"><small>SOUNDTRACK</small><h2>Music</h2>
+    <label>Garage</label>${choices('menu',songs,profile.menu)}
+    <label>Race</label>${choices('race',songs,profile.race)}
+    <label>Volume<input aria-label="Music volume" type="range" min="0" max="100" value="${profile.volume*100}"></label>
+    ${toggle('motor','Engine sound',profile.motor)}</section>`;
+  if(tab==='Controls') return `<section class="drawer"><small>DRIVER GUIDE</small><h2>Controls</h2>
+    ${[['Steer','A D　/　← →'],['Throttle','W　/　↑'],['Brake','S　/　↓'],['Handbrake drift','SPACE'],['Nitro','E'],['Camera','C'],['Pause','ESC']].map(([k,b])=>'<label>'+k+'<kbd>'+b+'</kbd></label>').join('')}
+    ${toggle('assist','Auto throttle',profile.assist)}<p>Gamepad　 ·　 Left stick to steer, RT to accelerate, LT to brake, B to drift, A for nitro.</p></section>`;
+  return `<section class="drawer"><small>PREFERENCES</small><h2>Settings</h2>
+    <label>Graphics</label>${choices('quality',['Eco','High','Ultra'],profile.quality)}
+    <label>Camera</label>${choices('view',['Chase','Wide','Hood'],profile.view)}
+    ${toggle('expert','Expert opponents',profile.expert)}
+    ${toggle('assist','Auto throttle',profile.assist)}
+    ${button('credits','Model credits ↗','credits')}</section>`;
+}
+function outline(i:number) {
+  const pts=tracks[i].path;
+  const xs=pts.map(p=>p[0]),zs=pts.map(p=>p[2]);
+  const x=Math.min(...xs),z=Math.min(...zs);
+  const scale=Math.min(100/(Math.max(...xs)-x),64/(Math.max(...zs)-z));
+  const curve=new T.CatmullRomCurve3(pts.map(([a,,b])=>v((a-x)*scale,0,(b-z)*scale)),true);
+  return curve.getPoints(100).map((p,n)=>(n?'L':'M')+p.x.toFixed(1)+' '+p.z.toFixed(1)).join('')+'Z';
+}
+function menu(name='Garage') {
+  tab=name;
+  mode='menu';
+  held.clear();
+  engine.pause();
+  const track=tracks[profile.track];
+  ui.innerHTML=`<header>${logo}<nav>${tabs.map(t=>button('tab:'+t,t,t===name?'selected':'')).join('')}</nav>
+    ${button('sound',profile.menu===2?'◼ MUTED':'♫　'+songs[profile.menu],'sound')}</header>
+    ${content()}
+    <footer>
+    <div class="switchcar">${button('prev','‹')} <span>${cars[selection].make}　 /　 ${cars[selection].name}</span> ${button('next','›')}</div>
+    ${button('tab:Circuits','<svg viewBox="-20 -20 140 104"><path d="'+outline(profile.track)+'"/></svg><span><small>2 LAPS　 /　 '+track.location+'</small>'+track.name+'</span>','route')}
+    ${button(locked()?'locked':'start',locked()?'Win a race to unlock':'Start Race　 ❯','cta')}
+    </footer>`;
+  ui.querySelector('input')?.addEventListener('input',e=>{
+    profile.volume=Number((e.target as HTMLInputElement).value)/100;
+    music.volume=profile.volume;
+    save();
+  });
+}
+
+const projectedPlane=new T.PlaneGeometry(4.2,6.6);
+const shadowSurface=new T.MeshBasicMaterial({map:softShadow(),transparent:true,opacity:.46,depthWrite:false});
+async function start() {
+  if(locked() || mode==='loading') return;
+  mode='loading';
+  engine.currentTime=0;
+  dragging=false;
+  camera.clearViewOffset();
+  profile.car=selection;
+  carry=0;
+  save();
+  soundtrack(profile.race);
+  engine.volume=0;
+  if(profile.motor) engine.play().catch(()=>{});
+  ui.innerHTML='<div class="splash">PREPARING GRID<span>'+tracks[profile.track].name+'</span></div>';
+  await new Promise(resolve=>setTimeout(resolve,40));
+  renderer.shadowMap.enabled=profile.quality>0;
+  renderer.shadowMap.type=T.PCFSoftShadowMap;
+  if(road?.id!==profile.track) {
+    if(road)road.disposed=true;
+    road?.keyLight.shadow.dispose();
+    if(road?.world.environment instanceof T.Texture) road.world.environment.dispose();
+    road?.world.traverse(o=>{
+      if(o instanceof T.InstancedMesh) o.dispose();
+      if(o instanceof T.Mesh) {
+        o.geometry.dispose();
+        o.material.map?.dispose();
+        o.material.dispose();
+      }
+    });
+    if(road?.world.background instanceof T.Texture) road.world.background.dispose();
+    road=new Circuit(profile.track);
+  }
+  const ids=[selection,1,0,1];
+  const colors=[profile.colors[selection],'#00d7be','#dadde0','#eb329f'];
+  field=await Promise.all(ids.map(async(id,i)=>{
+    const car=await vehicle(id,colors[i]);
+    const shadow=new T.Mesh(projectedPlane,shadowSurface);
+    shadow.rotation.x=-Math.PI/2;
+    shadow.position.set(.54,.022,.46);
+    car.root.add(shadow);
+    car.model.traverse(obj=>{
+      if(obj instanceof T.Mesh && !obj.material.transparent) obj.castShadow=true;
+    });
+    road.world.add(car.root);
+    const racer=new Driver(car,id,-21+Math.floor(i/2)*8+i%2*2,i%2?2.1:-2.1,i);
+    racer.place(road);
+    return racer;
+  }));
+  driver=field[0];
+  initialCamera=true;
+  held.clear();
+  elapsed=-3;
+  mode='race';
+  raceUI();
+}
+function leave() {
+  for(const racer of field) {
+    const car=racer.vehicle;
+    road.world.remove(car.root);
+    car.dispose();
+  }
+  field=[];
+  renderer.shadowMap.enabled=false;
+  engine.pause();
+  held.clear();
+}
+function raceUI() {
+  ui.innerHTML=`<div class="telemetry"><strong id="rank"></strong><b id="lap"></b><span id="timer"></span></div>
+    <svg class="map" viewBox="-20 -20 140 104"><path d="${outline(profile.track)}"/>${field.map(()=>'<circle r="2.6"/>').join('')}</svg>
+    <div class="prompt"></div><div id="advice"></div><div class="meter"><small id="gear"></small><strong id="speed"></strong> KM/H<div id="nitro"></div></div>
+    <div class="raceActions">${button('camera','CAM　C')}${button('pause','Ⅱ')}</div>
+    <div class="touch">${['◀','▶','Drift','Nitro','Brake','Gas'].map((n,i)=>'<button data-pedal="'+['ArrowLeft','ArrowRight','Space','KeyE','ArrowDown','ArrowUp'][i]+'">'+n+'</button>').join('')}</div>`;
+  for(const btn of ui.querySelectorAll<HTMLButtonElement>('[data-pedal]')) {
+    btn.onpointerdown=e=>{
+      btn.setPointerCapture(e.pointerId);
+      held.add(btn.dataset.pedal!);
+    };
+    btn.onlostpointercapture=()=>held.delete(btn.dataset.pedal!);
+  }
+}
+function pause() {
+  if(mode!=='race')return;
+  mode='pause';
+  held.clear();
+  music.pause();engine.pause();
+  ui.innerHTML=`<section class="modal"><small>${tracks[profile.track].name}</small><h2>Paused</h2>
+  ${button('resume','Resume','cta')}${button('restart','Restart')}${button('garage','Garage')}
+  ${toggle('assist','Auto throttle',profile.assist)}${toggle('motor','Engine sound',profile.motor)}
+  <label>Race music</label>${choices('race',songs,profile.race)}</section>`;
+}
+
+function finish() {
+  mode='results';
+  engine.pause();
+  soundtrack(profile.menu);
+  const place=position();
+  const unlocked=place===1&&!profile.won;
+  if(place===1)profile.won=true;
+  const best=profile.best[record()]??Infinity;
+  profile.best[record()]=Math.min(driver.finish,best);
+  save();
+  ui.innerHTML=`<section class="modal"><small>${tracks[profile.track].name}　 /　 2 LAPS</small>
+  <h2>Finish　${pad(place)} / 04</h2>
+  <p>${fmt(driver.finish)}　 ·　 ${driver.finish<best?'Personal best':'Best '+fmt(best)}</p>
+  ${[...field].sort((a,b)=>(a.finish||Infinity)-(b.finish||Infinity)||b.z-a.z).map((r,i)=>'<label>'+pad(i+1)+'　'+(r===driver?'You':['','Vega','Kai','Luca'][r.seed])+'　 /　 '+cars[r.spec].name+'<b>'+(r.finish?fmt(r.finish):Math.round(road.length*2-r.z)+' m left')+'</b></label>').join('')}
+  <p>${unlocked?'Unlocked　 /　 458 Apex':''}</p>
+  ${button('restart','Race again','cta')}${button('garage','Garage')}${button('circuits','Circuits')}</section>`;
+}
+
+
+function position(){
+  return 1+field.filter(r=>r!==driver && (r.finish>0 || r.z>driver.z)).length;
+}
+function controls():Commands {
+  const down=(a:string,b:string)=>held.has(a)||held.has(b);
+  const pad=navigator.getGamepads?.()[0];
+  const axis=pad?.axes[0]??0;
+  const pressed=(n:number)=>(pad?.buttons[n]?.value??0)>.2;
+  const brake=down('ArrowDown','KeyS')||pressed(6);
+  return {gas:profile.assist||down('ArrowUp','KeyW')||pressed(7),brake,
+    steer:Math.abs(axis)>.12?axis:Number(down('ArrowRight','KeyD'))-Number(down('ArrowLeft','KeyA')),
+    drift:held.has('Space')||pressed(1),boost:held.has('KeyE')||pressed(0)};
+}
+const physicsStep = 1/120;
+function advance(dt:number) {
+  // Capture everyone before any movement or contact corrections.
+  for (const racer of field) racer.rememberPose();
+  elapsed+=dt;
+  if(elapsed<=0) {
+    road.lamps.forEach((light,i)=>light.color.set(elapsed>=i-3?0xff2610:0x331515));
+    return;
+  }
+  const commands=controls();
+  for (const r of field){
+    if(r.finish)continue;
+    r.drive(dt,road,r===driver?commands:r.ai(road,field,profile.expert));
+    if(r.z>=road.length*2) r.finish=elapsed;
+  }
+  for (let i=0;i<field.length;i++){
+    for(let j=i+1;j<field.length;j++){
+      if (!field[i].finish && !field[j].finish) contact(field[i],field[j]);
+    }
+  }
+}
+
+function follow(dt:number, pose:ReturnType<Driver['place']>){
+  const {z,x,forward}=pose;
+  const speed=driver.speed;
+  const cameraMode=profile.view;
+  const hood=cameraMode===2;
+  const wide=cameraMode===1;
+  driver.vehicle.body.visible=!hood;
+  const pos=driver.vehicle.root.position;
+  const back=hood?-.96:wide?8.8:6.28;
+  const lift=hood?1.21:wide?3.7:2.07;
+  const desired=pos.clone().addScaledVector(forward,-back);
+  desired.y+=lift;
+  const target=road.point(z+(hood?18:12),x*.9);
+  target.y+=hood?1.05:.48;
+  // Move with the chassis. Damping the absolute world position makes the
+  // chase distance fluctuate whenever consecutive render frames differ.
+  camera.position.copy(desired);
+  camera.position.y=Math.max(camera.position.y,road.point(z-back).y+.79);
+  camera.up.copy(up);
+  camera.lookAt(target);
+  const desiredFov=(wide?64:57)+speed*.082+(driver.boosting?8:0);
+  camera.fov=initialCamera?desiredFov:mix(camera.fov,desiredFov,6,dt);
+  initialCamera=false;
+  camera.updateProjectionMatrix();
+}
+function hud(){
+  const km=Math.round(driver.speed*3.6);
+  const lap=driver.z>=road.length?2:1;
+  const set=(id:string,value:string)=>{
+    const el=document.getElementById(id)!;
+    if(el.textContent!==value)el.textContent=value;
+  };
+  set('rank','P'+position()+' / 4');
+  set('lap','LAP　'+lap+' / 2');
+  set('timer',fmt(Math.max(0,elapsed)));
+  set('speed',km.toString());
+  set('gear','GEAR '+Math.min(7,Math.floor(km/47)+1)+'　 /　 '+(driver.slide?'DRIFT':driver.boosting?'NITRO':'N₂O'));
+  document.querySelector<HTMLElement>('#nitro')!.style.setProperty('--fill',driver.charge*100+'%');
+  document.querySelector('.prompt')!.textContent=elapsed<0?String(Math.ceil(-elapsed)):elapsed<1?'GO!':'';
+  const advice=document.getElementById('advice')!;
+  const next=road.turn(driver.z+Math.max(14,driver.speed*.96));
+  const warn=Math.abs(next)*driver.speed**2>cars[selection].grip*1.92;
+  const cue=Math.abs(driver.x)>6.94?'OFF TRACK':warn?(next>0?'BRAKE　 ↱':'↰　 BRAKE'):'';
+  if(advice.textContent!==cue)advice.textContent=cue;
+  const pts=tracks[profile.track].path;
+  const xs=pts.map(p=>p[0]),zs=pts.map(p=>p[2]);
+  const x=Math.min(...xs),z=Math.min(...zs);
+  const scale=Math.min(100/(Math.max(...xs)-x),64/(Math.max(...zs)-z));
+  ui.querySelectorAll('circle').forEach((dot,i)=>{
+    const p=road.point(field[i].z);
+    dot.setAttribute('cx',String((p.x-x)*scale));
+    dot.setAttribute('cy',String((p.z-z)*scale));
+  });
+  if(profile.motor) {
+    const rev=km%47/47;
+    engine.playbackRate=.58+.008*Math.min(60,km)+.67*rev;
+    engine.volume=elapsed<0?.13:.18+Math.min(.35,driver.speed/175);
+  }
+}
+
+function switchCar(step:number) {
+  angle=-2.28; inputStart=clock;
+  selection=T.MathUtils.euclideanModulo(selection+step,cars.length);
+  inspectCar().catch(failure);
+  menu();
+}
+function action(code:string){
+  const [key,value]=code.split(':');
+  const i=Number(value);
+  if(mode==='intro') {
+    if(hero) {menu();soundtrack(profile.menu);}
+    return;
+  }
+  if(key==='pause'){pause();return;}
+  if(key==='resume'&&mode==='pause'){
+    mode='race';
+    raceUI();
+    soundtrack(profile.race);
+    if(profile.motor)engine.play().catch(()=>{});
+    return;
+  }
+  if(key==='garage'||key==='circuits'){
+    leave();menu(key==='garage'?'Garage':'Circuits');
+    soundtrack(profile.menu);return;
+  }
+  if(key==='restart'){leave();start().catch(failure);return;}
+  if(key==='locked'){
+    ui.querySelector('.cta')!.textContent='Place 1st with an open car';
+    return;
+  }
+  if(key==='camera'){
+    profile.view=(profile.view+1)%3;
+    initialCamera=true;save();return;
+  }
+  if(key==='menu'||key==='race'){
+    profile[key]=i;
+    if(mode==='pause'){pauseSettings();return;}
+    soundtrack(i);
+  }
+  if(key==='assist'||key==='expert'||key==='motor'){
+    profile[key]=!profile[key];save();
+    if(mode==='pause'){pauseSettings();return;}
+  }
+  if(mode!=='menu')return;
+  if(key==='next'||key==='prev'){switchCar(key==='next'?1:-1);return;}
+  if(key==='tab'){soundtrack(profile.menu);menu(value);return;}
+  if(key==='start'){start().catch(failure);return;}
+  if(key==='credits'){
+    const dialog=document.createElement('dialog');
+    dialog.className='modal';
+    dialog.innerHTML=`<h2>Credits</h2>
+    <p>Ferrari 458 Italia · <a target="_blank" rel="noopener" href="https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6">vicent091036</a> via Three.js</p>
+    <p>BMW M4 · <a href="./BMW.md" target="_blank" rel="noopener">SRT Performance · Credits</a></p>
+    <p><a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · Modified paint, materials and lighting</p>`;
+    ui.append(dialog);
+    dialog.oncancel=()=>dialog.remove();
+    const close=document.createElement('button');
+    close.textContent='Close';close.onclick=()=>dialog.remove();
+    dialog.append(close);dialog.showModal();return;
+  }
+  if(key==='track')profile.track=i;
+  if(key==='view')profile.view=i;
+  if(key==='quality'){profile.quality=i;resize();}
+  if(key==='sound'){
+    profile.menu=(profile.menu+1)%3;
+    soundtrack(profile.menu);
+  }
+  if(key==='paint'){
+    profile.colors[selection]=paints[i];
+    if(hero)hero.paint.color.set(paints[i]);
+  }
+  save();
+  menu(tab);
+}
+function pauseSettings() {
+  save();
+  mode='race';
+  pause();
+}
+
+ui.onclick=e=>{
+  const btn=(e.target as Element).closest('button');
+  if(mode==='menu' && playing<0 && btn && btn.dataset.action!=='sound') soundtrack(profile.menu);
+  if(btn?.dataset.action)action(btn.dataset.action);
 };
-
-new Phaser.Game(config);
+window.onkeydown=e=>{
+  if(document.querySelector('dialog[open]'))return;
+  if(e.target instanceof HTMLInputElement) return;
+  if(mode==='race' && ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();
+  held.add(e.code);
+  if(e.repeat)return;
+  if(mode==='intro'){e.preventDefault();action('skip');}
+  else if(e.code==='Escape') {
+    if(mode==='race')pause();
+    else if(mode==='pause')action('resume');
+    else if(mode==='menu')menu();
+  } else if(mode==='menu'){
+    if(e.code==='ArrowRight')switchCar(1);
+    if(e.code==='ArrowLeft')switchCar(-1);
+    if(e.code==='Enter' && !(e.target instanceof HTMLButtonElement))action('start');
+  } else if(mode==='race'&&e.code==='KeyC')action('camera');
+};
+window.onkeyup=e=>held.delete(e.code);
+window.onblur=()=>{held.clear();pause();};
+let dragging=false;
+canvas.onpointerdown=e=>{
+  if(mode==='intro'){action('skip');return;}
+  if(mode!=='menu')return;
+  canvas.setPointerCapture(e.pointerId);
+  dragging=true;
+  inputStart=clock;
+  if(playing<0) soundtrack(profile.menu);
+};
+canvas.onpointermove=e=>{
+  if(!dragging)return;
+  angle-=e.movementX*.009;
+  elevation=T.MathUtils.clamp(elevation+e.movementY*.006,.064,1.1);
+};
+canvas.onlostpointercapture=()=>{dragging=false;inputStart=clock;};
+canvas.onwheel=e=>{
+  if(mode==='menu'){distance=T.MathUtils.clamp(distance+e.deltaY*.004,3.1,10);inputStart=clock;}
+};
+function drawGarage(dt:number) {
+  if(!hero)return;
+  const intro=mode==='intro';
+  const t=Math.min(clock/4.2,1);
+  const smooth=t*t*(3-2*t);
+  const az=intro?-.61-1.67*smooth:angle;
+  const el=intro?.092+.098*smooth:elevation;
+  const focus=tab==='Garage'?distance:Math.max(distance,7.6);
+  const radius=(intro?3.1+3.85*smooth:focus)*Math.max(1,1.53/camera.aspect);
+  if(!intro&&!dragging&&clock-inputStart>7) angle+=dt*.033;
+  camera.fov=39;
+  camera.updateProjectionMatrix();
+  camera.position.set(Math.sin(az)*radius*Math.cos(el),.59+Math.sin(el)*radius,Math.cos(az)*radius*Math.cos(el));
+  camera.lookAt(0,.58,0);
+  camera.setViewOffset(innerWidth,innerHeight,
+    mode==='menu' && tab!=='Garage' && innerWidth>innerHeight ? -innerWidth*.19 : 0,
+    0,innerWidth,innerHeight);
+  renderer.render(garage,camera);
+  if(intro && t===1)menu();
+}
+let previous=performance.now(),carry=0;
+function loop(now:number){
+  const dt=Math.min(.1,(now-previous)/1000);
+  previous=now;
+  clock+=dt;
+  if(mode==='intro'||mode==='menu')drawGarage(dt);
+  if(mode==='race'){
+    carry+=dt;
+    while(carry>=physicsStep) {
+      advance(physicsStep);
+      carry-=physicsStep;
+      if(driver.finish)break;
+    }
+    road.lamps.forEach(l=>{if(elapsed>=0)l.color.set(elapsed<1?0x31ff94:0x252529);});
+    const alpha=driver.finish ? 1 : carry/physicsStep;
+    const pose=driver.place(road,alpha);
+    for (const rival of field) {
+      if(rival===driver)continue;
+      const gap=T.MathUtils.euclideanModulo(rival.z-driver.z,road.length);
+      rival.vehicle.root.visible=gap<385 || gap>road.length-15;
+      if(rival.vehicle.root.visible)rival.place(road,alpha);
+    }
+    road.lightAt(driver.vehicle.root.position,profile.quality);
+    follow(dt,pose);
+    renderer.render(road.world,camera);
+    hud();
+    if(driver.finish)finish();
+  }
+  requestAnimationFrame(loop);
+}
+function failure(e:unknown) {
+  console.error(e);
+  ui.innerHTML='<div class="modal">Could not load the 3D scene.'+button('reload','Reload')+'</div>';
+  ui.querySelector('button')!.onclick=()=>location.reload();
+}
+inspectCar().then(()=>{
+  clock=0;
+  ui.innerHTML='<div class="intro">'+logo+button('skip','SKIP INTRO　 ›')+'</div>';
+  requestAnimationFrame(loop);
+}).catch(failure);

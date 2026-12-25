@@ -42,10 +42,10 @@ export class Circuit {
     new T.TextureLoader().load('./night-city.webp',image=>{
       if(this.disposed){image.dispose();return;}
       const panorama=texture(4096,2048,c=>{
-        const y=225;
+        const y=.71;
         const width=2048;
         const height=Math.round(image.image.height*width/image.image.width);
-        const top=1024-Math.round(height*y/412);
+        const top=1024-Math.round(height*y);
         c.drawImage(image.image,0,0,image.image.width,1,0,0,4096,top);
         c.drawImage(image.image,0,top,width,height);
         c.translate(4096,0);
@@ -60,14 +60,14 @@ export class Circuit {
       const reflections=texture(1024,512,c=>c.drawImage(panorama.image,0,0,1024,512));
       reflections.mapping=T.EquirectangularReflectionMapping;
       this.world.environment=reflections;
-      this.world.environmentIntensity=1.08;
+      this.world.environmentIntensity=1.65;
       image.dispose();
     });
     this.world.background=new T.Color(track.sky[1]);
     this.world.fog=new T.FogExp2(track.sky[2],.0055);
     const sun=this.keyLight;
     sun.color.set(track.sun);
-    sun.intensity=1.45;
+    sun.intensity=1.02;
     sun.shadow.mapSize.set(1024,1024);
     Object.assign(sun.shadow.camera,{left:-24,right:24,top:24,bottom:-24,near:30,far:245});
     sun.shadow.camera.updateProjectionMatrix();
@@ -87,6 +87,13 @@ export class Circuit {
       const path=ctx.createLinearGradient(x-26,0,x+26,0);
       path.addColorStop(0,'#0000');path.addColorStop(.5,'#0003');path.addColorStop(1,'#0000');
       ctx.fillStyle=path;ctx.fillRect(x-26,0,52,512);
+    }
+    ctx.lineWidth=.7;ctx.strokeStyle='#0007';
+    for(let n=0;n<6;n++){
+      let x=Math.random()*512,y=Math.random()*430;
+      ctx.beginPath();ctx.moveTo(x,y);
+      for(let j=0;j<22;j++){x+=Math.random()*12-6;y+=Math.random()*5;ctx.lineTo(x,y)}
+      ctx.stroke();
     }
     asphalt.anisotropy=8;
     this.strip(-7,7,0,new T.MeshStandardMaterial({map:asphalt,roughness:.24,metalness:.48,bumpMap:asphalt,bumpScale:.012}),10);

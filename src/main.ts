@@ -60,6 +60,7 @@ let hero:Vehicle,reflection:T.Group,road:Circuit;
 let field:Driver[]=[];
 let driver:Driver;
 let angle=-2.28,elevation=.19,distance=6.95;
+let boom=0;
 let inputStart=0,initialCamera=true;
 let loadToken=0;
 const held=new Set<string>();
@@ -212,6 +213,12 @@ async function start() {
       if(obj instanceof T.Mesh && !obj.material.transparent) obj.castShadow=true;
     });
     road.world.add(car.root);
+    if(i===0){
+      const headlights=new T.SpotLight(0xd2eaff,225,42,.49,.6,1.32);
+      headlights.position.set(0,.68,-2.3);
+      headlights.target.position.set(0,0,-14);
+      car.root.add(headlights,headlights.target);
+    }
     const racer=new Driver(car,id,-21+Math.floor(i/2)*8+i%2*2,i%2?2.1:-2.1,i);
     racer.place(road);
     return racer;
@@ -342,9 +349,12 @@ function follow(dt:number, pose:ReturnType<Driver['place']>){
   const pos=driver.vehicle.root.position;
   const back=hood?-.96:wide?8.8:6.28;
   const lift=hood?1.21:wide?3.7:2.07;
+  // Dampen the camera boom in car space so rapid steering does not shake the horizon.
+  boom=initialCamera?0:mix(boom,T.MathUtils.clamp(driver.sideSpeed*.075,-.64,.64),5,dt);
   const desired=pos.clone().addScaledVector(forward,-back);
+  if(!hood)desired.addScaledVector(v(-forward.z,0,forward.x),-boom);
   desired.y+=lift;
-  const target=road.point(z+(hood?18:12),x*.9);
+  const target=road.point(z+(hood?18:12),x*.9+driver.steering*(hood?.8:.45));
   target.y+=hood?1.05:.48;
   // Move with the chassis. Damping the absolute world position makes the
   // chase distance fluctuate whenever consecutive render frames differ.

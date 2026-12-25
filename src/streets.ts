@@ -108,9 +108,10 @@ export class Streets {
   hit(severity:number) {
     if(this.cooldown>0)return;
     this.cooldown=.75;
-    this.heat=Math.min(100,this.heat+13);
+    const spike=severity>=6?13:4;
+    this.heat=Math.min(100,this.heat+spike);
     this.damage=Math.min(100,this.damage+severity*(this.wallet.mods.includes(3)?.5:1));
-    this.message('IMPACT   /   +13 HEAT');
+    this.message('IMPACT   /   +'+spike+' HEAT');
     if(this.damage>=100)this.outcome='Crashed';
   }
   private gap(z:number,p:Driver){
@@ -143,7 +144,7 @@ export class Streets {
     if(mods.includes(0)&&p.boosting)gain*=1.25;
     if(this.tier>0 && gain)gain*=1+this.tier*.09;
     this.heat=clamp(this.heat+dt*(gain||-1.15),0,100);
-    if(p.contact>.315 && !this.scraping) this.hit(12+Math.min(18,p.speed*.2));
+    if(p.contact>.315 && !this.scraping) this.hit(p.contact>.34?7:Math.min(10,2+Math.abs(p.sideSpeed)*1.8));
 
     this.scraping=p.contact>.31;
     const last=this.stage;
@@ -158,7 +159,8 @@ export class Streets {
     if(useOil && mods.includes(4) && !this.oil && p.speed>10){
       this.oil=12;this.slickM=p.z-3;this.slickX=p.x;
       this.oilMark.position.copy(road.point(this.slickM,p.x));this.oilMark.position.y+=.055;
-      this.oilMark.rotation.y=road.frame(p.z).yaw;
+      const frame=road.frame(this.slickM);
+      this.oilMark.rotation.set(frame.pitch-Math.PI/2,frame.yaw,0,'YXZ');
       this.message('OIL DEPLOYED');this.heat=Math.min(100,this.heat+5);
     }
     this.oilMark.visible=this.oil>5;
@@ -173,6 +175,7 @@ export class Streets {
         const enabled=this.stage>=(index===0?1:index===1?2:3);
         if(enabled&&!u.active)this.deploy(u,p.z+(index===0?72:-19-index*4),index===1?-3:3,Math.max(18,p.speed*.91));
         if(!enabled)u.active=false;
+        if(enabled&&!this.pursuit&&this.gap(c.z,p)<-100)this.deploy(u,p.z+175,u.lane,u.pace);
       }
       if(block && this.stage===3 && p.z>this.nextBlock){
         this.deploy(u,p.z+165,Math.sign(p.x||1)*2.8,0);
@@ -219,6 +222,7 @@ export class Streets {
         contact(r,c);
         c.z+=wrap;
         if(block)c.speed=0;
+        c.contact=Math.max(0,c.contact-dt);
       }
     }
     for(const r of field.slice(1))this.pass(p,r,16);
@@ -239,7 +243,7 @@ export class Streets {
   private pass(p:Driver,other:Driver,cost:number) {
     const dz=other.z-p.z,dx=Math.abs(other.x-p.x);
     if(dz>5)this.seen.delete(other);
-    if(Math.abs(dz)<4.6 && dx<2.03 && !p.contact)this.hit(cost);
+    if(Math.abs(dz)<4.6 && dx<2.03 && !p.contact)this.hit(Math.min(cost,1+Math.abs(p.speed-other.speed)*.34+Math.abs(p.sideSpeed-other.sideSpeed)*.42));
     if(!this.seen.has(other)&&dz<=0&&dz> -1 && dx>=2.03&&dx<3.03&&p.speed-other.speed>4){
       this.seen.add(other);
       this.heat=Math.min(100,this.heat+9);

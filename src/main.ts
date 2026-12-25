@@ -2,6 +2,9 @@ import '@fontsource/barlow-condensed/latin-800-italic.css';
 import '@fontsource/rajdhani/latin-600.css';
 import '@fontsource/rajdhani/latin-700.css';
 import './neon.css';
+import {begin,silence,effects} from './soundscape';
+import {Weather} from './weather';
+let weather:Weather;
 import {Streets,wallet,prices,reputation,kits} from './streets';
 import * as T from 'three';
 import {renderer, showroom, v} from './world';
@@ -14,7 +17,7 @@ const canvas=renderer.domElement;
 const camera=new T.PerspectiveCamera(41,1,.08,1400);
 const garage=showroom();
 const saveKey='neon-motorsport-v1';
-const defaults={bag:wallet(),car:0,track:0,colors:cars.map(c=>c.paint),won:false,menu:0,race:1,volume:.42,
+const defaults={ambience:true,bag:wallet(),car:0,track:0,colors:cars.map(c=>c.paint),won:false,menu:0,race:1,volume:.42,
   motor:true,assist:true,quality:1,expert:false,view:0,best:{} as Record<string,number>};
 function getProfile():typeof defaults {
   try {return {...defaults,...JSON.parse(localStorage.getItem(saveKey) || '{}')};}
@@ -124,7 +127,7 @@ function content() {
     <label>Hideout</label>${choices('menu',songs,profile.menu)}
     <label>Race</label>${choices('race',songs,profile.race)}
     <label>Volume<input aria-label="Music volume" type="range" min="0" max="100" value="${profile.volume*100}"></label>
-    ${toggle('motor','Engine sound',profile.motor)}</section>`;
+    ${toggle('motor','Engine sound',profile.motor)}${toggle('ambience','Street sounds & radio',profile.ambience)}</section>`;
   if(tab==='Controls') return `<section class="drawer"><small>DRIVER GUIDE</small><h2>Controls</h2>
     ${[['Steer','A D　/　← →'],['Throttle','W　/　↑'],['Brake','S　/　↓'],['Handbrake drift','SPACE'],['Nitro','E'],['Escape / keep racing','X'],['Oil / EMP','Q / R'],['Camera','C'],['Pause','ESC']].map(([k,b])=>'<label>'+k+'<kbd>'+b+'</kbd></label>').join('')}
     ${toggle('assist','Auto throttle',profile.assist)}<p>Gamepad　 ·　 Left stick to steer, RT to accelerate, LT to brake, B to drift, A for nitro.</p></section>`;
@@ -219,6 +222,8 @@ async function start() {
   streets=new Streets(road,bank,profile.track,profile.expert);
   streets.damage=driver.damage;
   await streets.populate();
+  begin(streets);
+  weather=new Weather(road,bank.trail);
   initialCamera=true;
   held.clear();
   elapsed=-3;
@@ -226,6 +231,7 @@ async function start() {
   raceUI();
 }
 function leave() {
+  silence();weather?.dispose();
   streets?.dispose();
   for(const racer of field) {
     const car=racer.vehicle;
@@ -257,17 +263,17 @@ function raceUI() {
 }
 function pause() {
   if(mode!=='race')return;
-  mode='pause';
+  mode='pause';silence();
   held.clear();
   music.pause();engine.pause();
   ui.innerHTML=`<section class="modal"><small>${tracks[profile.track].name}</small><h2>Paused</h2>
   ${button('resume','Resume','cta')}${button('restart','Restart')}${button('garage','Hideout')}
-  ${toggle('assist','Auto throttle',profile.assist)}${toggle('motor','Engine sound',profile.motor)}
+  ${toggle('assist','Auto throttle',profile.assist)}${toggle('motor','Engine sound',profile.motor)}${toggle('ambience','Street sounds & radio',profile.ambience)}
   <label>Race music</label>${choices('race',songs,profile.race)}</section>`;
 }
 
 function finish() {
-  mode='results';
+  mode='results';silence();
   engine.pause();
   soundtrack(profile.menu);
   const place=position();
@@ -448,7 +454,7 @@ function action(code:string){
     if(mode==='pause'){pauseSettings();return;}
     soundtrack(i);
   }
-  if(key==='assist'||key==='expert'||key==='motor'){
+  if(key==='assist'||key==='expert'||key==='motor'||key==='ambience'){
     profile[key]=!profile[key];save();
     if(mode==='pause'){pauseSettings();return;}
   }
@@ -592,6 +598,8 @@ function loop(now:number){
     }
     road.lightAt(driver.vehicle.root.position,profile.quality);
     streets.render(driver,alpha);
+    weather.update(dt,driver,pose,clock,profile.quality);
+    if(profile.ambience)effects(streets,driver);
     follow(dt,pose);
     renderer.render(road.world,camera);
     hud();

@@ -103,3 +103,15 @@ body{overscroll-behavior:none}
 button:disabled{opacity:.65;cursor:wait}
 @media(max-width:700px) and (orientation:landscape){nav{gap:2vw;font-size:1.7vw}.logo{font-size:2.3vw}.raceActions{top:3%}.meter strong{font-size:2.7em}.telemetry{gap:.65em;padding-right:.62em}.stats{font-size:.67em}.swatches i{width:1em;height:1em}.spec{top:14%}footer{font-size:1.6vw}}
 @media(orientation:portrait){.modal{max-height:85%}.raceActions{top:2vh}.telemetry{top:2vh;gap:.7em;padding-right:.6em}.raceActions button{padding:.5em}.telemetry strong{font-size:1.45em}.touch{gap:.2em;padding:0 .3em}.touch button{font-size:3vw}.spec{max-width:94vw}}
+
+.wallet,.heat,#event{position:absolute;background:var(--glass);padding:.6em 1.2em;letter-spacing:.055em;font-weight:700;white-space:pre;text-align:center}
+.wallet{top:14%;right:4%;color:#71faff;border-right:3px solid}
+.heat{top:4%;left:50%;transform:translateX(-50%);width:clamp(225px,22vw,390px);font-variant-numeric:tabular-nums;border-top:2px solid var(--tint)}
+.heat strong,#chase{color:var(--tint)}
+#bar{height:.4em;margin:.36em 0;background:linear-gradient(to right,var(--tint) var(--level),#ffffff1a var(--level));transform:skew(-20deg)}
+.escape{padding:.38em 1.35em;margin-top:.3em;background:#b71936;text-transform:uppercase}
+#event{top:16%;left:3%;border-left:3px solid var(--orange)}
+#event:empty{display:none}
+#advice{top:30%}
+@media(orientation:portrait){.heat{top:9%}.wallet{top:68%;font-size:.9em}#event{top:26%;font-size:.86em}#advice{top:32%}}
+@media(max-height:550px){.heat{font-size:.9em;top:2%}#advice{top:34%}.wallet{font-size:.85em}#event{font-size:.84em}}

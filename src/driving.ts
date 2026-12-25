@@ -7,6 +7,8 @@ const clamp=T.MathUtils.clamp;
 const damp=T.MathUtils.damp;
 export class Driver {
   speed=0;
+  tuning:number[]=[];
+  damage=0;
   sideSpeed=0;
   angle=0;
   steering=0;
@@ -46,19 +48,23 @@ export class Driver {
     this.slide=cmd.drift && this.speed>12 && Math.abs(this.steering)>.08;
     this.boosting=cmd.boost && this.charge>0 && this.speed>7 && !cmd.brake;
     this.brake=cmd.brake;
-    if(this.boosting) this.charge=Math.max(0,this.charge-dt*.32);
+    if(this.boosting) this.charge=Math.max(0,this.charge-dt*(this.tuning.includes(0)?.21:.32));
     else if(!cmd.boost) this.charge=Math.min(1,this.charge+dt*(this.slide?.16:.045));
-    const top=spec.speed/3.6;
-    const thrust=cmd.brake?-21:cmd.gas?spec.accel*(1-.34*this.speed/top):-1.7;
+    const health=1-this.damage*.0026;
+    const top=spec.speed*health/3.6;
+    const gripKit=this.tuning.includes(2);
+    const rpm=(this.speed*3.6%47)/47;
+    const shift=this.speed>13 && this.speed<78?.17*Math.exp(-rpm*16):0;
+    const thrust=cmd.brake?(gripKit?-26:-21):cmd.gas?spec.accel*health*(1-shift)*(1-.34*this.speed/top):-1.7;
     const drag=(this.speed/top)**2 * spec.accel * .66;
-    const acceleration=thrust-drag-(off?6:0)-(this.slide?2.6:0)+(this.boosting?14:0)-road.frame(this.z).pitch*9.81;
+    const acceleration=thrust-drag-(off?6:0)-(this.slide?(this.spec===1?1.25:2.35):0)+(this.boosting?14:0)-road.frame(this.z).pitch*9.81;
     this.speed=clamp(this.speed+dt*acceleration,0,top*1.16);
 
     // In the road frame, a corner pulls a coasting driver toward the outside.
-    const grip=spec.grip*(off?.56:1);
+    const grip=spec.grip*(off?.56:1)*(gripKit?1.17:1);
     const sideways=this.steering*clamp(this.speed*.32,0,13)*(this.slide?1.22:1);
     const centrifugal=turn*this.speed*this.speed;
-    const response=this.slide?2.85:6.1;
+    const response=this.slide?[2.95,2.48,3.2][this.spec]:6.1;
     const change=clamp((sideways-this.sideSpeed)*response,-grip*2,grip*2);
     this.sideSpeed+=dt*(change-clamp(centrifugal,-33,33));
     this.x+=this.sideSpeed*dt;
@@ -86,7 +92,8 @@ export class Driver {
   }
 
   ai(road:Circuit,field:Driver[],expert:boolean):Commands {
-    const reach=20+this.speed*1.35;
+    const attacker=this.seed===1,technical=this.seed===2;
+    const reach=20+this.speed*(technical?1.65:attacker?1.17:1.35);
     let worst=0;
     for(let s=0;s<reach;s+=9) {
       worst=Math.max(worst,Math.abs(road.turn(this.z+s))*(1-s/reach*.53));
@@ -94,8 +101,9 @@ export class Driver {
     let target=Math.min((expert?84:67)+this.seed*2,Math.sqrt((expert?24:17)/Math.max(.001,worst)));
     let lane=clamp(-road.turn(this.z+29)*154,-3.8,3.8);
     for(const other of field) {
-      if(other===this) continue;
+      if(other===this || other.finish) continue;
       const gap=other.z-this.z;
+      if(this.seed===3 && gap< -6 && gap> -18 && other.speed>this.speed)lane=clamp(other.x,-4,4);
       if(gap>0 && gap<34 && Math.abs(this.x-other.x)<2.6) {
         lane=other.x>0?-3.2:3.2;
         if(gap<8) target=Math.min(target,other.speed-2);
@@ -104,7 +112,7 @@ export class Driver {
     }
     const steer=(lane-this.x)*.29-this.sideSpeed*.079+road.turn(this.z+5)*this.speed**2/75;
     return {gas:this.speed<target,brake:this.speed>target+3,steer:clamp(steer,-1,1),
-      boost:expert && worst<.002 && this.charge>.5,drift:false};
+      boost:(expert||attacker) && worst<.003 && this.charge>(this.boosting?.02:.76),drift:false};
   }
 
   place(road:Circuit,alpha=1) {

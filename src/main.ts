@@ -2,6 +2,7 @@ import '@fontsource/barlow-condensed/latin-800-italic.css';
 import '@fontsource/rajdhani/latin-600.css';
 import '@fontsource/rajdhani/latin-700.css';
 import './neon.css';
+import {Streets,wallet,prices,reputation,kits} from './streets';
 import * as T from 'three';
 import {renderer, showroom, v} from './world';
 import {softShadow,vehicle,cars,paints,Vehicle} from './motor';
@@ -13,13 +14,23 @@ const canvas=renderer.domElement;
 const camera=new T.PerspectiveCamera(41,1,.08,1400);
 const garage=showroom();
 const saveKey='neon-motorsport-v1';
-const defaults={car:0,track:0,colors:cars.map(c=>c.paint),won:false,menu:0,race:1,volume:.42,
+const defaults={bag:wallet(),car:0,track:0,colors:cars.map(c=>c.paint),won:false,menu:0,race:1,volume:.42,
   motor:true,assist:true,quality:1,expert:false,view:0,best:{} as Record<string,number>};
 function getProfile():typeof defaults {
   try {return {...defaults,...JSON.parse(localStorage.getItem(saveKey) || '{}')};}
   catch {return defaults;}
 }
 const profile=getProfile();
+const bank=profile.bag;
+if(!bank.owned.includes(profile.car)) bank.owned.push(profile.car);
+if(profile.won&&!bank.owned.includes(2))bank.owned.push(2);
+if(bank.rep<reputation[profile.track])profile.track=0;
+const money=(n:number)=>'$'+Math.round(n).toLocaleString('en-US');
+let streets:Streets;
+const cost=()=>Math.min(bank.cash,Math.ceil(bank.damage[selection]*9));
+function repairButton(){
+  return bank.damage[selection]?button('repair','Repair '+Math.ceil(bank.damage[selection])+'% damage · '+money(cost()),'credits'):'';
+}
 const save=()=>{try{ localStorage.setItem(saveKey,JSON.stringify(profile)); }catch{}};
 const music=new Audio();
 music.loop=true;
@@ -52,7 +63,7 @@ const held=new Set<string>();
 const up=v(0,1,0);
 const logo='<div class="logo"><i class="mark"></i><strong>NEON <span>ARCADE RACER</span></strong></div>';
 const tabs=['Hideout','Routes','Music','Controls','Settings'];
-const locked=()=>selection===2&&!profile.won;
+const locked=()=>!bank.owned.includes(selection);
 const record=()=>[profile.track,profile.car,profile.expert].join('-');
 function resize(){
   camera.aspect=innerWidth/innerHeight;
@@ -94,9 +105,10 @@ function content() {
       <div class="stats">${[['TOP SPEED',car.speed+' km/h'],['0–100 KM/H',(28.4/car.accel).toFixed(1)+' s'],['GRIP',(car.grip/9.81).toFixed(2)+' g']].map(([key,val])=>'<span>'+key+'<strong>'+val+'</strong></span>').join('')}</div>
       <div class="swatches">${paints.map((c,i)=>button('paint:'+i,'<i style="background:'+c+'"></i><span class="sr">Paint '+(i+1)+'</span>',c===profile.colors[selection]?'active':'' )).join('')}</div>
     </section>
+    <aside class="wallet">${money(bank.cash)}　/　${bank.rep} REP<br>${repairButton()}</aside>
     <div class="orbit">${button('prev','‹')}<span>DRAG TO ROTATE　 /　 SCROLL TO ZOOM</span>${button('next','›')}</div>`;
   if(tab==='Routes') return `<section class="drawer"><small>RACE SETUP</small><h2>Circuits</h2>
-    ${tracks.map((track,i)=>button('track:'+i,`<svg viewBox="-20 -20 140 104"><path d="${outline(i)}"/></svg><span>${track.name}<small>${track.location}　 ·　 ${track.path.length} TURNS</small></span>`,i===profile.track?'route chosen':'route')).join('')}
+    ${tracks.map((track,i)=>button('track:'+i,`<svg viewBox="-20 -20 140 104"><path d="${outline(i)}"/></svg><span>${track.name}<small>${track.location}　 ·　 ${bank.rep<reputation[i]?'LOCKED · '+reputation[i]+' REP':'TIER '+(i+1)}</small></span>`,i===profile.track?'route chosen':'route')).join('')}
     </section>`;
   if(tab==='Music') return `<section class="drawer"><small>SOUNDTRACK</small><h2>Music</h2>
     <label>Hideout</label>${choices('menu',songs,profile.menu)}
@@ -104,7 +116,7 @@ function content() {
     <label>Volume<input aria-label="Music volume" type="range" min="0" max="100" value="${profile.volume*100}"></label>
     ${toggle('motor','Engine sound',profile.motor)}</section>`;
   if(tab==='Controls') return `<section class="drawer"><small>DRIVER GUIDE</small><h2>Controls</h2>
-    ${[['Steer','A D　/　← →'],['Throttle','W　/　↑'],['Brake','S　/　↓'],['Handbrake drift','SPACE'],['Nitro','E'],['Camera','C'],['Pause','ESC']].map(([k,b])=>'<label>'+k+'<kbd>'+b+'</kbd></label>').join('')}
+    ${[['Steer','A D　/　← →'],['Throttle','W　/　↑'],['Brake','S　/　↓'],['Handbrake drift','SPACE'],['Nitro','E'],['Escape / keep racing','X'],['Oil / EMP','Q / R'],['Camera','C'],['Pause','ESC']].map(([k,b])=>'<label>'+k+'<kbd>'+b+'</kbd></label>').join('')}
     ${toggle('assist','Auto throttle',profile.assist)}<p>Gamepad　 ·　 Left stick to steer, RT to accelerate, LT to brake, B to drift, A for nitro.</p></section>`;
   return `<section class="drawer"><small>PREFERENCES</small><h2>Settings</h2>
     <label>Graphics</label>${choices('quality',['Eco','High','Ultra'],profile.quality)}
@@ -133,7 +145,7 @@ function menu(name='Hideout') {
     <footer>
     <div class="switchcar">${button('prev','‹')} <span>${cars[selection].make}　 /　 ${cars[selection].name}</span> ${button('next','›')}</div>
     ${button('tab:Routes','<svg viewBox="-20 -20 140 104"><path d="'+outline(profile.track)+'"/></svg><span><small>2 LAPS　 /　 '+track.location+'</small>'+track.name+'</span>','route')}
-    ${button(locked()?'locked':'start',locked()?'Win a race to unlock':'Run the streets　 ❯','cta')}
+    ${button(locked()?'locked':'start',locked()?'Buy · '+money(prices[selection])+'':'Run the streets　 ❯','cta')}
     </footer>`;
   ui.querySelector('input')?.addEventListener('input',e=>{
     profile.volume=Number((e.target as HTMLInputElement).value)/100;
@@ -192,6 +204,11 @@ async function start() {
     return racer;
   }));
   driver=field[0];
+  driver.tuning=bank.mods;
+  driver.damage=bank.damage[selection];
+  streets=new Streets(road,bank,profile.track,profile.expert);
+  streets.damage=driver.damage;
+  await streets.populate();
   initialCamera=true;
   held.clear();
   elapsed=-3;
@@ -199,6 +216,7 @@ async function start() {
   raceUI();
 }
 function leave() {
+  streets?.dispose();
   for(const racer of field) {
     const car=racer.vehicle;
     road.world.remove(car.root);
@@ -211,6 +229,9 @@ function leave() {
 }
 function raceUI() {
   ui.innerHTML=`<div class="telemetry"><strong id="rank"></strong><b id="lap"></b><span id="timer"></span></div>
+    <div class="heat"><strong id="alert"></strong><div id="bar"></div><span id="pot"></span>
+    <div id="chase"></div>${button('escape','X · Escape','escape')}</div>
+    <div id="event"></div>
     <svg class="map" viewBox="-20 -20 140 104"><path d="${outline(profile.track)}"/>${field.map(()=>'<circle r="2.6"/>').join('')}</svg>
     <div class="prompt"></div><div id="advice"></div><div class="meter"><small id="gear"></small><strong id="speed"></strong> KM/H<div id="nitro"></div></div>
     <div class="raceActions">${button('camera','CAM　C')}${button('pause','Ⅱ')}</div>
@@ -239,16 +260,21 @@ function finish() {
   engine.pause();
   soundtrack(profile.menu);
   const place=position();
-  const unlocked=place===1&&!profile.won;
-  if(place===1)profile.won=true;
+  const result=streets.outcome??='Finished';
   const best=profile.best[record()]??Infinity;
-  profile.best[record()]=Math.min(driver.finish,best);
+  if(result==='Finished')profile.best[record()]=Math.min(driver.finish,best);
+  const prize=streets.awards(place);
+  bank.cash+=prize.cash;
+  bank.rep+=prize.rep;
+  bank.damage[selection]=Math.min(95,streets.damage+(result==='Caught'?40:0));
   save();
-  ui.innerHTML=`<section class="modal"><small>${tracks[profile.track].name}　 /　 2 LAPS</small>
-  <h2>Finish　${pad(place)} / 04</h2>
-  <p>${fmt(driver.finish)}　 ·　 ${driver.finish<best?'Personal best':'Best '+fmt(best)}</p>
-  ${[...field].sort((a,b)=>(a.finish||Infinity)-(b.finish||Infinity)||b.z-a.z).map((r,i)=>'<label>'+pad(i+1)+'　'+(r===driver?'You':['','Vega','Kai','Luca'][r.seed])+'　 /　 '+cars[r.spec].name+'<b>'+(r.finish?fmt(r.finish):Math.round(road.length*2-r.z)+' m left')+'</b></label>').join('')}
-  <p>${unlocked?'Unlocked　 /　 458 Apex':''}</p>
+  ui.innerHTML=`<section class="modal"><small>${tracks[profile.track].name}　 /　 P${place} OF 4</small>
+  <h2>${result}</h2>
+  <p>${fmt(elapsed)} · ${driver.finish?(driver.finish<best?'Personal best':'Best '+fmt(best)):result==='Escaped'?'82% retained':result==='Caught'?'84% seized':'72% lost'}</p>
+  <label>Peak heat <b>${Math.floor(streets.peak)} / 100</b></label>
+  <label>${streets.drift.toFixed(1)} s drift · ${streets.passes} near misses<b>${Math.floor(streets.style)} STYLE</b></label>
+  <label>Take home <b>+${money(prize.cash)}　 +${prize.rep} REP</b></label>
+  ${repairButton()}
   ${button('restart','Race again','cta')}${button('garage','Hideout')}${button('circuits','Routes')}</section>`;
 }
 
@@ -281,6 +307,7 @@ function advance(dt:number) {
     r.drive(dt,road,r===driver?commands:r.ai(road,field,profile.expert));
     if(r.z>=road.length*2) r.finish=elapsed;
   }
+  if(!driver.finish)streets.update(dt,driver,field,held.has('KeyQ'),held.has('KeyR'));
   for (let i=0;i<field.length;i++){
     for(let j=i+1;j<field.length;j++){
       if (!field[i].finish && !field[j].finish) contact(field[i],field[j]);
@@ -320,6 +347,17 @@ function hud(){
     const el=document.getElementById(id)!;
     if(el.textContent!==value)el.textContent=value;
   };
+  const s=streets;
+  const heat=document.querySelector<HTMLElement>('.heat')!;
+  heat.style.setProperty('--level',s.heat+'%');
+  heat.style.setProperty('--tint',['#5df7ff','#ffae35','#ff5024','#ff234a'][s.stage]);
+  set('alert','HEAT  '+Math.floor(s.heat)+'   /   '+s.status);
+  set('pot',money((1150+s.style)*s.multiplier)+'  ×'+s.multiplier.toFixed(2)+'   ·   DMG '+Math.floor(s.damage)+'%');
+  set('event',s.ttl>0?s.notice:s.streak?'DRIFT   +'+Math.floor(s.style):'');
+  const escape=heat.querySelector<HTMLButtonElement>('button')!;
+  escape.hidden=!s.pursuit;
+  escape.textContent=s.escape?'X · Resume race':'X · Escape';
+  set('chase',!s.pursuit?'':s.arrest>.1?'BUST IN '+(3-s.arrest).toFixed(1)+' s':s.outOfSight>.05?'LOSING COPS '+(4-s.outOfSight).toFixed(1)+' s':s.escape?'BREAK SIGHT FOR 4 s':'STAY ABOVE 58 KM/H');
   set('rank','P'+position()+' / 4');
   set('lap','LAP　'+lap+' / 2');
   set('timer',fmt(Math.max(0,elapsed)));
@@ -361,6 +399,12 @@ function action(code:string){
     if(hero) {menu();soundtrack(profile.menu);}
     return;
   }
+  if(key==='escape' && mode==='race' && streets.pursuit){streets.escape=!streets.escape;return;}
+  if(key==='repair'){
+    bank.cash-=cost();bank.damage[selection]=0;save();
+    if(mode==='results')leave();
+    menu();return;
+  }
   if(key==='pause'){pause();return;}
   if(key==='resume'&&mode==='pause'){
     mode='race';
@@ -375,7 +419,11 @@ function action(code:string){
   }
   if(key==='restart'){leave();start().catch(failure);return;}
   if(key==='locked'){
-    ui.querySelector('.cta')!.textContent='Place 1st with an open car';
+    if(bank.cash<prices[selection]) {
+      ui.querySelector('.cta')!.textContent=money(prices[selection]-bank.cash)+' short';
+    }else{
+      bank.cash-=prices[selection];bank.owned.push(selection);save();menu();
+    }
     return;
   }
   if(key==='camera'){
@@ -408,7 +456,7 @@ function action(code:string){
     close.textContent='Close';close.onclick=()=>dialog.remove();
     dialog.append(close);dialog.showModal();return;
   }
-  if(key==='track')profile.track=i;
+  if(key==='track' && bank.rep>=reputation[i])profile.track=i;
   if(key==='view')profile.view=i;
   if(key==='quality'){profile.quality=i;resize();}
   if(key==='sound'){
@@ -448,7 +496,8 @@ window.onkeydown=e=>{
     if(e.code==='ArrowRight')switchCar(1);
     if(e.code==='ArrowLeft')switchCar(-1);
     if(e.code==='Enter' && !(e.target instanceof HTMLButtonElement))action('start');
-  } else if(mode==='race'&&e.code==='KeyC')action('camera');
+  } else if(mode==='race'&&e.code==='KeyX')action('escape');
+  else if(mode==='race'&&e.code==='KeyC')action('camera');
 };
 window.onkeyup=e=>held.delete(e.code);
 window.onblur=()=>{held.clear();pause();};
@@ -501,10 +550,10 @@ function loop(now:number){
     while(carry>=physicsStep) {
       advance(physicsStep);
       carry-=physicsStep;
-      if(driver.finish)break;
+      if(driver.finish||streets.outcome)break;
     }
     road.lamps.forEach(l=>{if(elapsed>=0)l.color.set(elapsed<1?0x31ff94:0x252529);});
-    const alpha=driver.finish ? 1 : carry/physicsStep;
+    const alpha=driver.finish||streets.outcome ? 1 : carry/physicsStep;
     const pose=driver.place(road,alpha);
     for (const rival of field) {
       if(rival===driver)continue;
@@ -513,10 +562,11 @@ function loop(now:number){
       if(rival.vehicle.root.visible)rival.place(road,alpha);
     }
     road.lightAt(driver.vehicle.root.position,profile.quality);
+    streets.render(driver,alpha);
     follow(dt,pose);
     renderer.render(road.world,camera);
     hud();
-    if(driver.finish)finish();
+    if(driver.finish||streets.outcome)finish();
   }
   requestAnimationFrame(loop);
 }

@@ -97,14 +97,14 @@ export class Streets {
     }
   }
 
-  get multiplier(){return 1+this.heat*.021+this.tier*.42+(this.expert?.48:0)}
+  get multiplier(){return 1+this.peak*.021+this.tier*.42+(this.expert?.48:0)}
   get pursuit(){return this.stage>=2}
   get status(){return ['CLEAR','PATROLS','PURSUIT','LOCKDOWN'][this.stage]}
   message(line:string,t=1.6){this.notice=line;this.ttl=t}
   awards(place:number) {
     const success=this.outcome==='Finished';
     const keep=success?1:this.outcome==='Escaped'?.82:this.outcome==='Caught'?.16:.28;
-    const rate=success?this.multiplier:1+this.peak*.021+this.tier*.42+(this.expert?.48:0);
+    const rate=this.multiplier;
     const pot=1150+this.style+(success?[1150,670,340,140][place-1]:0);
     return {cash:Math.floor(pot*keep*rate),rep:Math.round((75+this.style*.07+this.peak*1.4+(success?65:0))*keep)};
   }

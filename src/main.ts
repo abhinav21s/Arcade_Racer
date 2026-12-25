@@ -4,7 +4,6 @@ import '@fontsource/rajdhani/latin-700.css';
 import './neon.css';
 import {begin,silence,effects} from './soundscape';
 import {Weather} from './weather';
-let weather:Weather;
 import {Streets,wallet,prices,reputation,kits} from './streets';
 import * as T from 'three';
 import {renderer, showroom, v} from './world';
@@ -25,10 +24,12 @@ function getProfile():typeof defaults {
 }
 const profile=getProfile();
 const bank=profile.bag;
+const neonPaint=['#00e9ff','#ff4218','#ef1263','#884dff','#abff45','#fffdf1'];
 if(!bank.owned.includes(profile.car)) bank.owned.push(profile.car);
 if(profile.won&&!bank.owned.includes(2))bank.owned.push(2);
 if(bank.rep<reputation[profile.track])profile.track=0;
 const money=(n:number)=>'$'+Math.round(n).toLocaleString('en-US');
+let weather:Weather;
 let streets:Streets;
 const cost=()=>Math.min(bank.cash,Math.ceil(bank.damage[selection]*9));
 function repairButton(){
@@ -53,7 +54,6 @@ function soundtrack(song:number) {
   if(song!==2) music.play().catch(()=>{});
 }
 const fmt=(s:number)=>Math.floor(s/60)+':'+(s%60).toFixed(2).padStart(5,'0');
-const pad=(n:number)=>String(n).padStart(2,'0');
 const mix=T.MathUtils.damp;
 let mode='intro',tab='Hideout',elapsed=0,clock=0,selection=profile.car;
 let hero:Vehicle,reflection:T.Group,road:Circuit;
@@ -112,7 +112,7 @@ function content() {
     <aside class="wallet">${money(bank.cash)}　/　${bank.rep} REP<br>${repairButton()}</aside>
     <div class="orbit">${button('prev','‹')}<span>DRAG TO ROTATE　 /　 SCROLL TO ZOOM</span>${button('next','›')}</div>`;
   if(tab==='Mods'){
-    const colors=['#00e9ff','#ff4218','#ef1263','#884dff','#abff45','#fffdf1'];
+    const colors=neonPaint;
     const tint=(key:'glow'|'trail')=>'<div class="swatches">'+colors.map((color,i)=>button(key+':'+i,'<i style="background:'+color+'"></i><span class="sr">'+key+' '+(i+1)+'</span>',bank[key]===color?'active':'')).join('')+'</div>';
     return `<section class="drawer shop"><small>${money(bank.cash)} · ${bank.rep} REP　 /　 CREW UPGRADES</small><h2>Workshop</h2>
       ${repairButton()}
@@ -131,6 +131,7 @@ function content() {
     ${toggle('motor','Engine sound',profile.motor)}${toggle('ambience','Street sounds & radio',profile.ambience)}</section>`;
   if(tab==='Controls') return `<section class="drawer"><small>DRIVER GUIDE</small><h2>Controls</h2>
     ${[['Steer','A D　/　← →'],['Throttle','W　/　↑'],['Brake','S　/　↓'],['Handbrake drift','SPACE'],['Nitro','E'],['Escape / keep racing','X'],['Oil / EMP','Q / R'],['Camera','C'],['Pause','ESC']].map(([k,b])=>'<label>'+k+'<kbd>'+b+'</kbd></label>').join('')}
+    <p>Heat 40 brings patrols. At 70, press X to escape or keep racing. At 90, watch for roadblocks. Stay out of sight for four seconds in a tunnel or the marked right lane. Drive clean on the right to cool down.</p>
     ${toggle('assist','Auto throttle',profile.assist)}<p>Gamepad　 ·　 Left stick to steer, RT to accelerate, LT to brake, B to drift, A for nitro.</p></section>`;
   return `<section class="drawer"><small>PREFERENCES</small><h2>Settings</h2>
     <label>Graphics</label>${choices('quality',['Eco','High','Ultra'],profile.quality)}
@@ -159,7 +160,7 @@ function menu(name='Hideout') {
     <footer>
     <div class="switchcar">${button('prev','‹')} <span>${cars[selection].make}　 /　 ${cars[selection].name}</span> ${button('next','›')}</div>
     ${button('tab:Routes','<svg viewBox="-20 -20 140 104"><path d="'+outline(profile.track)+'"/></svg><span><small>2 LAPS　 /　 '+track.location+'</small>'+track.name+'</span>','route')}
-    ${button(locked()?'locked':'start',locked()?'Buy · '+money(prices[selection])+'':'Run the streets　 ❯','cta')}
+    ${button(locked()?'locked':'start',locked()?'Buy · '+money(prices[selection]):'Run the streets　 ❯','cta')}
     </footer>`;
   ui.querySelector('input')?.addEventListener('input',e=>{
     profile.volume=Number((e.target as HTMLInputElement).value)/100;
@@ -189,7 +190,7 @@ async function start() {
   if(road?.id!==profile.track) {
     if(road)road.disposed=true;
     road?.keyLight.shadow.dispose();
-    if(road?.world.environment instanceof T.Texture) road.world.environment.dispose();
+    if(road?.world.environment instanceof T.Texture && road.world.environment!==garage.environment) road.world.environment.dispose();
     road?.world.traverse(o=>{
       if(o instanceof T.InstancedMesh) o.dispose();
       if(o instanceof T.Mesh) {
@@ -305,7 +306,7 @@ function finish() {
 
 
 function position(){
-  return 1+field.filter(r=>r!==driver && (r.finish>0 || r.z>driver.z)).length;
+  return 1+field.filter(r=>r!==driver && (driver.finish?r.finish>0&&r.finish<driver.finish:r.finish>0||r.z>driver.z)).length;
 }
 function controls():Commands {
   const down=(a:string,b:string)=>held.has(a)||held.has(b);
@@ -386,7 +387,8 @@ function hud(){
   set('event',s.ttl>0?s.notice:s.streak?'DRIFT   +'+Math.floor(s.style):'');
   const escape=heat.querySelector<HTMLButtonElement>('button')!;
   escape.hidden=!s.pursuit;
-  if(escape.textContent!==(s.escape?'X · Resume race':'X · Escape'))escape.textContent=s.escape?'X · Resume race':'X · Escape';
+  const choice=s.escape?'X · Resume race':'X · Escape';
+  if(escape.textContent!==choice)escape.textContent=choice;
   set('chase',!s.pursuit?'':s.arrest>.1?'BUST IN '+(3-s.arrest).toFixed(1)+' s':s.outOfSight>.05?'LOSING COPS '+(4-s.outOfSight).toFixed(1)+' s':s.escape?'BREAK SIGHT FOR 4 s':'STAY ABOVE 58 KM/H');
   set('rank','P'+position()+' / 4');
   set('lap','LAP　'+lap+' / 2');
@@ -507,7 +509,7 @@ function action(code:string){
   }
   if(key==='wing'||key==='glow'||key==='trail'){
     if(key==='wing')bank.wing=!bank.wing;
-    else bank[key]=['#00e9ff','#ff4218','#ef1263','#884dff','#abff45','#fffdf1'][i];
+    else bank[key]=neonPaint[i];
     inspectCar().catch(failure);
   }
   if(key==='paint'){

@@ -115,3 +115,12 @@ button:disabled{opacity:.65;cursor:wait}
 #advice{top:30%}
 @media(orientation:portrait){.heat{top:9%}.wallet{top:68%;font-size:.9em}#event{top:26%;font-size:.86em}#advice{top:32%}}
 @media(max-height:550px){.heat{font-size:.9em;top:2%}#advice{top:34%}.wallet{font-size:.85em}#event{font-size:.84em}}
+
+.shop .swatches{margin:0;gap:.32em}
+.shop .swatches i{width:1.17em;height:1.17em}
+.shop small{display:block;color:#a9bacf}
+.shop b,.shop>small{color:#60f6ff}
+.shop p{padding-top:1em}
+.gadgets{position:absolute;top:15%;right:3%}
+.gadgets button{padding:.6em 1em;background:var(--glass);border-bottom:2px solid cyan;margin:.2em}
+@media(orientation:portrait){nav{gap:1.5vw;font-size:2.85vw}.gadgets{top:36%;display:grid}}

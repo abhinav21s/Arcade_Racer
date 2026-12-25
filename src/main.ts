@@ -62,7 +62,7 @@ let loadToken=0;
 const held=new Set<string>();
 const up=v(0,1,0);
 const logo='<div class="logo"><i class="mark"></i><strong>NEON <span>ARCADE RACER</span></strong></div>';
-const tabs=['Hideout','Routes','Music','Controls','Settings'];
+const tabs=['Hideout','Mods','Routes','Music','Controls','Settings'];
 const locked=()=>!bank.owned.includes(selection);
 const record=()=>[profile.track,profile.car,profile.expert].join('-');
 function resize(){
@@ -76,7 +76,7 @@ resize();
 
 async function inspectCar() {
   const current=++loadToken;
-  const next=await vehicle(selection,profile.colors[selection]);
+  const next=await vehicle(selection,profile.colors[selection],bank);
   if(current!==loadToken){ next.dispose(); return; }
   if(hero) {
     garage.remove(hero.root,reflection);
@@ -107,6 +107,16 @@ function content() {
     </section>
     <aside class="wallet">${money(bank.cash)}　/　${bank.rep} REP<br>${repairButton()}</aside>
     <div class="orbit">${button('prev','‹')}<span>DRAG TO ROTATE　 /　 SCROLL TO ZOOM</span>${button('next','›')}</div>`;
+  if(tab==='Mods'){
+    const colors=['#00e9ff','#ff4218','#ef1263','#884dff','#abff45','#fffdf1'];
+    const tint=(key:'glow'|'trail')=>'<div class="swatches">'+colors.map((color,i)=>button(key+':'+i,'<i style="background:'+color+'"></i><span class="sr">'+key+' '+(i+1)+'</span>',bank[key]===color?'active':'')).join('')+'</div>';
+    return `<section class="drawer shop"><small>${money(bank.cash)} · ${bank.rep} REP　 /　 CREW UPGRADES</small><h2>Workshop</h2>
+      ${repairButton()}
+      <label>Underglow ${tint('glow')}</label><label>Drift trails ${tint('trail')}</label>
+      ${selection===2?'<label>Carbon wing <b>Factory fitted</b></label>':toggle('wing','Carbon wing',bank.wing)}
+      ${kits.map((kit,i)=>`<label><span>${kit.name}<small>${kit.tip}</small></span>${bank.mods.includes(i)?'<b>Installed</b>':kit.rep>bank.rep?'<b>Locked · '+kit.rep+' REP</b>':button('kit:'+i,money(kit.price),'switch')}</label>`).join('')}
+      <p>Mods apply across your fleet. Use Q and R in a pursuit. Higher tiers and Expert races pay more.</p></section>`;
+  }
   if(tab==='Routes') return `<section class="drawer"><small>RACE SETUP</small><h2>Circuits</h2>
     ${tracks.map((track,i)=>button('track:'+i,`<svg viewBox="-20 -20 140 104"><path d="${outline(i)}"/></svg><span>${track.name}<small>${track.location}　 ·　 ${bank.rep<reputation[i]?'LOCKED · '+reputation[i]+' REP':'TIER '+(i+1)}</small></span>`,i===profile.track?'route chosen':'route')).join('')}
     </section>`;
@@ -190,7 +200,7 @@ async function start() {
   const ids=[selection,1,0,1];
   const colors=[profile.colors[selection],'#00d7be','#dadde0','#eb329f'];
   field=await Promise.all(ids.map(async(id,i)=>{
-    const car=await vehicle(id,colors[i]);
+    const car=await vehicle(id,colors[i],i===0?bank:undefined);
     const shadow=new T.Mesh(projectedPlane,shadowSurface);
     shadow.rotation.x=-Math.PI/2;
     shadow.position.set(.54,.022,.46);
@@ -235,6 +245,7 @@ function raceUI() {
     <svg class="map" viewBox="-20 -20 140 104"><path d="${outline(profile.track)}"/>${field.map(()=>'<circle r="2.6"/>').join('')}</svg>
     <div class="prompt"></div><div id="advice"></div><div class="meter"><small id="gear"></small><strong id="speed"></strong> KM/H<div id="nitro"></div></div>
     <div class="raceActions">${button('camera','CAM　C')}${button('pause','Ⅱ')}</div>
+    <div class="gadgets">${bank.mods.includes(4)?'<button data-pedal="KeyQ" id="oil">Q · Oil</button>':''}${bank.mods.includes(5)?'<button data-pedal="KeyR" id="emp">R · EMP</button>':''}</div>
     <div class="touch">${['◀','▶','Drift','Nitro','Brake','Gas'].map((n,i)=>'<button data-pedal="'+['ArrowLeft','ArrowRight','Space','KeyE','ArrowDown','ArrowUp'][i]+'">'+n+'</button>').join('')}</div>`;
   for(const btn of ui.querySelectorAll<HTMLButtonElement>('[data-pedal]')) {
     btn.onpointerdown=e=>{
@@ -348,6 +359,8 @@ function hud(){
     if(el.textContent!==value)el.textContent=value;
   };
   const s=streets;
+  if(bank.mods.includes(4))set('oil','Q · Oil '+(s.oil?Math.ceil(s.oil):''));
+  if(bank.mods.includes(5))set('emp','R · EMP '+(s.emp?Math.ceil(s.emp):''));
   const heat=document.querySelector<HTMLElement>('.heat')!;
   heat.style.setProperty('--level',s.heat+'%');
   heat.style.setProperty('--tint',['#5df7ff','#ffae35','#ff5024','#ff234a'][s.stage]);
@@ -356,7 +369,7 @@ function hud(){
   set('event',s.ttl>0?s.notice:s.streak?'DRIFT   +'+Math.floor(s.style):'');
   const escape=heat.querySelector<HTMLButtonElement>('button')!;
   escape.hidden=!s.pursuit;
-  escape.textContent=s.escape?'X · Resume race':'X · Escape';
+  if(escape.textContent!==(s.escape?'X · Resume race':'X · Escape'))escape.textContent=s.escape?'X · Resume race':'X · Escape';
   set('chase',!s.pursuit?'':s.arrest>.1?'BUST IN '+(3-s.arrest).toFixed(1)+' s':s.outOfSight>.05?'LOSING COPS '+(4-s.outOfSight).toFixed(1)+' s':s.escape?'BREAK SIGHT FOR 4 s':'STAY ABOVE 58 KM/H');
   set('rank','P'+position()+' / 4');
   set('lap','LAP　'+lap+' / 2');
@@ -463,12 +476,28 @@ function action(code:string){
     profile.menu=(profile.menu+1)%3;
     soundtrack(profile.menu);
   }
+  if(key==='kit'){
+    const kit=kits[i];
+    if(bank.mods.includes(i)||bank.rep<kit.rep)return;
+    if(bank.cash<kit.price){
+      ui.querySelector('[data-action="kit:'+i+'"]')!.textContent='Need '+money(kit.price-bank.cash);
+      return;
+    }
+    bank.cash-=kit.price;bank.mods.push(i);
+  }
+  if(key==='wing'||key==='glow'||key==='trail'){
+    if(key==='wing')bank.wing=!bank.wing;
+    else bank[key]=['#00e9ff','#ff4218','#ef1263','#884dff','#abff45','#fffdf1'][i];
+    inspectCar().catch(failure);
+  }
   if(key==='paint'){
     profile.colors[selection]=paints[i];
     if(hero)hero.paint.color.set(paints[i]);
   }
+  const scroll=ui.querySelector(".drawer")?.scrollTop||0;
   save();
   menu(tab);
+  ui.querySelector(".drawer")?.scrollTo(0,scroll);
 }
 function pauseSettings() {
   save();

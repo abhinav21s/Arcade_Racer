@@ -29,7 +29,7 @@ export function softShadow() {
 }
 const shade = softShadow();
 
-export async function vehicle(id:number, color:string) {
+export async function vehicle(id:number, color:string, kit?:{wing:boolean,glow:string}) {
   const spec = cars[id];
   if (!cache.has(spec.file)) {
     cache.set(spec.file, loader.loadAsync('./'+spec.file+'.glb').then(asset => {
@@ -157,7 +157,7 @@ export async function vehicle(id:number, color:string) {
     if (wheel) wheels.push(wheel);
   }
   body.add(model);
-  if (id===2) {
+  if (id===2 || kit?.wing) {
     // Carbon wing with a curved chord, twin uprights and vertical end plates.
     const carbon=new T.MeshStandardMaterial({color:0x15171b,metalness:.6,roughness:.27});
     const wing=new T.Mesh(new T.CatmullRomCurve3([
@@ -184,6 +184,8 @@ export async function vehicle(id:number, color:string) {
   shadow.rotation.x = -Math.PI/2;
   shadow.position.y = .012;
   root.add(body,shadow);
+  const glow=kit?new T.PointLight(kit.glow,5,3.8):null;
+  if(glow){glow.position.y=.18;root.add(glow);}
   function dispose() {
     for(const wheel of wheels) {
       if(wheel.parent===body)wheel.children.forEach(part=>{
@@ -193,7 +195,7 @@ export async function vehicle(id:number, color:string) {
     for(const material of owned) material.dispose();
     shadow.material.dispose();
     shadow.geometry.dispose();
-    if(id===2) for(const child of body.children) {
+    if(id===2 || kit?.wing) for(const child of body.children) {
       if (child instanceof T.Mesh) {
         child.geometry.dispose();
         child.material.dispose();

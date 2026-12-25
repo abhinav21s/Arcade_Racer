@@ -160,6 +160,11 @@ export class Circuit {
     const i=Math.floor(f),j=(i+1)%this.count;
     return this.points[i].clone().lerp(this.points[j],f-i).addScaledVector(this.right[i].clone().lerp(this.right[j],f-i),offset);
   }
+  covered(z:number,x:number) {
+    const m=T.MathUtils.euclideanModulo(z,this.length);
+    return (m>this.length*.31 && m<this.length*.31+270) ||
+      (m>this.length*.72 && m<this.length*.72+255 && x>3.6);
+  }
   turn(m:number) {
     return this.turns[Math.floor(T.MathUtils.euclideanModulo(m,this.length)*this.count/this.length)];
   }

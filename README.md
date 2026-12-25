@@ -1,41 +1,34 @@
 # Neon Arcade Racer
 
-A blazing-fast OutRun-style pseudo-3D arcade racer built with **Phaser 3 + TypeScript + Vite**.
+A two-lap night racer built with Three.js, TypeScript and Vite. Take on three rivals, weave through traffic and decide whether to finish under pursuit or break sight and escape with a share of your earnings.
 
-Play it online: [arcade-racer-jade.vercel.app](https://arcade-racer-jade.vercel.app/)
+## Run locally
 
-## Controls
-
-| Key | Action |
-|-----|--------|
-| `W` / `↑` | Accelerate |
-| `S` / `↓` | Brake |
-| `A` / `←` | Steer Left |
-| `D` / `→` | Steer Right |
-| `Space` / `Shift` | Drift |
-| `E` | Nitro Surge |
-| `ESC` | Pause |
-| `Enter` | Restart (from Game Over) |
-
-## Features
-
-- **Pseudo-3D road** (OutRun-style perspective with curves and hills)
-- **7 unique power-ups**: Nitro Surge, Shockwave, Time Slow, Shield, Score Multiplier, Magnet, Overdrive
-- **Drift mechanic** with maintained speed and visual lean
-- **Near-miss detection** with score bonuses
-- **Combo / multiplier system** (up to ×8)
-- **Style Ranks**: GOOD → COOL → SICK → INSANE → LEGENDARY
-- **5 unlockable car skins** (unlock by score threshold)
-- **Local high scores** (top 5 saved to localStorage)
-- **Procedural synthwave audio** (no audio files — pure Web Audio API)
-- **Neon visual effects**: trails, drift sparks, speed lines, screen shake, chromatic aberration
-- **Stable 60 FPS** at 1280×720, scales to fill any screen
-
-## Quick Start
-
-```bash
-npm install
+```sh
+npm ci
 npm run dev
 ```
 
-See [SETUP.md](SETUP.md) for full setup instructions.
+Choose a car in **Hideout**, then open **Routes** or select **Run the streets**. Auto throttle is on by default. Brake before sharp bends. The first car and downtown route are free.
+
+| Action | Keyboard |
+| --- | --- |
+| Steer | A / D or left / right |
+| Accelerate and brake | W / S or up / down |
+| Drift while steering | Space |
+| Nitro | E |
+| Choose escape or continue racing during pursuit | X |
+| Oil slick / EMP after purchase | Q / R |
+| Change camera | C |
+| Pause or resume | Esc |
+
+Touch devices show driving controls. Gamepads use the left stick, RT and LT, B for drift and A for boost. Race progress, unlocks, damage and best times are saved in this browser on this site.
+
+Read the [game guide](FEATURES.md) for heat thresholds and rewards or [setup](SETUP.md) for building, deployment and testing.
+
+## Model credits
+
+- [Ferrari 458 Italia by vicent091036](https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6), via Three.js.
+- [BMW M4 by SRT Performance](race-assets/BMW.md).
+
+The car models are used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes include paint, lighting, materials, wheel animation, wing options and police equipment.

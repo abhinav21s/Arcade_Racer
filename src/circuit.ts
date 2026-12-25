@@ -15,6 +15,7 @@ export class Circuit {
   world=scene();
   animateCity:(time:number,m:number)=>void;
   keyLight=new T.DirectionalLight();
+  private overhead=new T.PointLight(0xf7d6af,0,23,2);
 
   route:T.CatmullRomCurve3;
   length:number;
@@ -75,7 +76,7 @@ export class Circuit {
     sun.shadow.normalBias=.025;
     this.world.add(sun.target);
     sun.position.set(-80,85,-75);
-    this.world.add(sun);
+    this.world.add(sun,this.overhead);
     const asphalt=grit(72,40);
     const ctx=(asphalt.image as HTMLCanvasElement).getContext('2d')!;
     for (let j=0;j<900;j++) {
@@ -95,8 +96,19 @@ export class Circuit {
       for(let j=0;j<22;j++){x+=Math.random()*12-6;y+=Math.random()*5;ctx.lineTo(x,y)}
       ctx.stroke();
     }
+    const moisture=texture(256,512,c=>{
+      c.fillStyle='#b5b5b5';c.fillRect(0,0,256,512);
+      for(let i=0;i<150;i++){
+        const x=Math.random()*256,y=Math.random()*512,r=3+Math.random()*14;
+        c.save();c.translate(x,y);c.scale(1,2.7);
+        const g=c.createRadialGradient(0,0,0,0,0,r);
+        g.addColorStop(0,'#303030');g.addColorStop(1,'#30303000');
+        c.fillStyle=g;c.fillRect(-r,-r,r*2,r*2);c.restore();
+      }
+    });
+    moisture.colorSpace=T.NoColorSpace;
     asphalt.anisotropy=8;
-    this.strip(-7,7,0,new T.MeshStandardMaterial({map:asphalt,roughness:.16,metalness:.57,bumpMap:asphalt,bumpScale:.012}),10);
+    this.strip(-7,7,0,new T.MeshStandardMaterial({map:asphalt,roughness:.58,roughnessMap:moisture,metalness:.38,bumpMap:asphalt,bumpScale:.012}),10);
     const terrain=new T.MeshStandardMaterial({color:track.grass,map:grit(187,75),roughness:1});
     this.strip(id===2?-11:-23,23,-.11,terrain,13);
     for (const side of [-1,1]) {
@@ -137,7 +149,16 @@ export class Circuit {
     this.grid();
     this.runoff();
   }
-  lightAt(point:T.Vector3,quality:number) {
+  lightAt(point:T.Vector3,quality:number,m:number) {
+    // Reuse one nearby street lamp to sweep highlights across moving cars.
+    const spacing=20*this.length/this.count;
+    const index=Math.round(m/spacing);
+    const station=index*spacing;
+    const blend=Math.max(0,1-Math.abs(m-station)/(spacing*.5));
+    this.overhead.position.copy(this.point(station,index%2?9:-9));
+    this.overhead.position.y+=7.8;
+    this.overhead.intensity=quality?110*blend*blend:0;
+    this.overhead.color.set(index%2?0x9ddaff:0xffcf99);
     this.keyLight.castShadow=quality>0;
     if(this.keyLight.castShadow) {
       this.keyLight.target.position.copy(point);
@@ -270,11 +291,11 @@ export class Circuit {
       if(!items.length) return;
       const inst=new T.InstancedMesh(geo,material,items.length);
       items.forEach((item,i)=>{ item.updateMatrix(); inst.setMatrixAt(i,item.matrix); });
-      inst.castShadow=items!==posts;
+      inst.castShadow=items===lamps;
       track.world.add(inst);
     }
     const posts:T.Object3D[]=[],lamps:T.Object3D[]=[];
-    const signs:T.Object3D[]=[];
+    const signs:T.Object3D[]=[],reflectors:T.Object3D[]=[],pools:T.Object3D[]=[];
     for(let i=0;i<this.count;i++) {
       const z=i*this.length/this.count;
       const yaw=this.frame(z).yaw;
@@ -287,7 +308,13 @@ export class Circuit {
           return obj;
         };
         if (i%2===0) posts.push(prop(9.63,1.48));
-        if (i%20===0) lamps.push(prop(10,0));
+        if(i%5===0)reflectors.push(prop(9.41,.87));
+        if(i%20===0){
+          lamps.push(prop(10,0));
+          const spill=prop(6,.036);
+          spill.rotation.set(this.frame(z).pitch-Math.PI/2,yaw,0,'YXZ');
+          pools.push(spill);
+        }
         if(i%13===0 && Math.abs(this.turn(z+30))>.009){
           const sign=prop(9.16,1.98);
           sign.rotation.y+=side*.77;
@@ -297,6 +324,13 @@ export class Circuit {
       }
     }
     scatter(new T.BoxGeometry(.15,3.25,.14),surface(0x495260),posts);
+    scatter(new T.BoxGeometry(.14,.09,.28),lit(0xffba68),reflectors);
+    const spillMap=texture(128,128,c=>{
+      const g=c.createRadialGradient(64,64,0,64,64,64);
+      g.addColorStop(0,'#ffffff70');g.addColorStop(.48,'#ffffff28');g.addColorStop(1,'#ffffff00');
+      c.fillStyle=g;c.fillRect(0,0,128,128);
+    });
+    scatter(new T.PlaneGeometry(12,22),new T.MeshBasicMaterial({map:spillMap,color:[0x80baf4,0xffb472,0xb8a3f5][this.id],transparent:true,depthWrite:false,blending:T.AdditiveBlending}),pools);
     const mast = mergeGeometries([
       new T.BoxGeometry(.14,8,.14).translate(0,4,0),
       new T.BoxGeometry(.18,.13,1.7).translate(0,8,0)
@@ -332,10 +366,11 @@ export class Circuit {
     pit.position.copy(this.point(0));
     pit.rotation.y=this.frame(0).yaw;
     this.world.add(pit);
-    const concrete=surface(0xb7b2aa);
+    const concrete=surface(0x647082,.84,.19);
+    concrete.map=grit(170,42);
     const dark=surface(0x25272c);
     const glass=surface(0x2d5068,.13,.6);
-    const orange=lit(0xf84d1a);
+    const orange=lit(0xd75b38),steelBeam=surface(0x1b2635),warmTube=lit(0xffdbb6);
     for(let i=-4;i<=4;i++) {
       const z=i*7;
       box(pit,concrete,-18,3,z,10,6.5,6.99);
@@ -344,8 +379,11 @@ export class Circuit {
       box(pit,orange,-12.72,3.57,z,.4,.22,6.9);
       for(let r=0;r<7;r++)box(pit,concrete,-12.79,.45+r*.4,z,.05,.05,6.37);
       for(let r=0;r<9;r++)box(pit,r%3?dark:orange,13+r*.84,r*.52,z,1,.54,7);
-      box(pit,concrete,17,9,z,13,.29,7);
-      box(pit,dark,20,4,z,.24,10,.24);
+      box(pit,concrete,17,7.1,z,13,.29,7);
+      box(pit,glass,16,6.75,z,.08,.55,6.7);
+      box(pit,steelBeam,16.8,6.75,z-2.9,12,.29,.14);
+      box(pit,warmTube,14.3,6.89,z,.075,.075,4.8);
+      box(pit,dark,20,3.5,z,.24,7,.24);
     }
     batch(pit);
     pit.children.forEach(child=>child.castShadow=true);

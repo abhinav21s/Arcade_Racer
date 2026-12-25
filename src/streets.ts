@@ -228,7 +228,12 @@ export class Streets {
           if(Math.abs(gap)<70 && !u.stunned && (!road.covered(p.z,p.x)||Math.abs(gap)<9&&Math.abs(c.x-p.x)<3.5&&p.speed<16) && Math.abs(road.turn(p.z+gap*.5)*gap)<.74)sight=true;
           if(Math.abs(gap)<6.5 && Math.abs(p.x-c.x)<3.65&&!u.stunned)close=true;
         }
-        c.speed+=clamp(((u.stunned?0:goal)-c.speed),-18*dt,12*dt);
+        const acceleration=clamp((u.stunned?0:goal)-c.speed,-18,12);
+        c.brake=acceleration< -2;
+        c.pitch=T.MathUtils.damp(c.pitch,acceleration*.0022,7,dt);
+        c.roll=T.MathUtils.damp(c.roll,-c.sideSpeed*.005,6,dt);
+        c.steering=T.MathUtils.damp(c.steering,clamp(c.sideSpeed*.11,-1,1),8,dt);
+        c.speed+=acceleration*dt;
         c.sideSpeed=T.MathUtils.damp(c.sideSpeed,clamp((lane-c.x)*2.6,-7,7),5,dt);
         c.x=clamp(c.x+c.sideSpeed*dt,-7.8,7.8);
         c.z+=dt*c.speed;

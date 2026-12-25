@@ -159,6 +159,8 @@ export function showroom() {
   key.position.set(5,7,-4);
   const rim=new T.DirectionalLight(0x11ddff,1.75);
   rim.position.set(-5,3,2);
-  hall.add(key,rim);
+  const softbox=new T.SpotLight(0xe2eaff,46,16,.88,.74,1.4);
+  softbox.position.set(-1.4,5.1,-2.6);
+  hall.add(key,rim,softbox,softbox.target);
   return hall;
 }

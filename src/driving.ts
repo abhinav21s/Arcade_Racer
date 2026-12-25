@@ -32,7 +32,19 @@ export class Driver {
   private previous = {
     z: this.z, x: this.x, angle: 0, pitch: 0, roll: 0, wheelSpin: 0, steering: 0
   };
-  constructor(public vehicle:Vehicle, public spec:number, public z:number, public x:number,public seed:number) {}
+  private axles:T.Group[]=[];
+  constructor(public vehicle:Vehicle, public spec:number, public z:number, public x:number,public seed:number) {
+    // The sprung chassis can roll and pitch while wheel hubs stay on the road.
+    vehicle.root.updateMatrixWorld(true);
+    for(const wheel of vehicle.wheels){
+      const axle=new T.Group();
+      wheel.getWorldPosition(axle.position);
+      vehicle.root.worldToLocal(axle.position);
+      vehicle.root.add(axle);
+      axle.attach(wheel);
+      this.axles.push(axle);
+    }
+  }
 
   rememberPose() {
     const prev=this.previous;
@@ -164,7 +176,7 @@ export class Driver {
   }
 
   place(road:Circuit,alpha=1) {
-    const {root,body,wheels,rear}=this.vehicle;
+    const {root,body,rear,brakePool}=this.vehicle;
     const prev=this.previous;
     const lerp=T.MathUtils.lerp;
     const z=lerp(prev.z,this.z,alpha);
@@ -178,10 +190,12 @@ export class Driver {
     root.rotation.set(frame.pitch,frame.yaw-lerp(prev.angle,this.angle,alpha),0,'YXZ');
     body.rotation.set(lerp(prev.pitch,this.pitch,alpha),0,lerp(prev.roll,this.roll,alpha));
     rear.emissiveIntensity=this.brake?3:.48;
-    for(const wheel of wheels) {
-      if(wheel.parent===body){
-        wheel.rotation.set(spin,wheel.position.z<0?-steer*.27:0,0,'YXZ');
-      }else wheel.rotation.x=spin;
+    brakePool.material.opacity=this.brake?.85:.24;
+    const curveSteer=Math.atan((cars[this.spec].length*.6)*road.turn(z));
+    for(const axle of this.axles){
+      const front=axle.position.z<0;
+      axle.visible=body.visible;
+      axle.rotation.set(spin,front?curveSteer-steer*.31:0,0,'YXZ');
     }
     return {z,x,forward:frame.forward};
   }

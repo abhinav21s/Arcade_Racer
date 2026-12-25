@@ -151,3 +151,13 @@ button:disabled{opacity:.65;cursor:wait}
 .modal .cta{box-shadow:0 0 18px #ff470833}
 header,footer,.modal,.splash{animation:appear .22s ease-out}
 @media(prefers-reduced-motion:reduce){#ui *{animation:none!important;transition:none!important}}
+
+/* Keep instruments readable against bright storefronts without masking the road. */
+.telemetry,.heat,.meter{font-variant-numeric:tabular-nums}
+.telemetry,.heat{background:linear-gradient(110deg,#080e1bea,#131c2cc9);border-bottom:1px solid #c7ddff32}
+.meter{padding:.65em 1em .8em;background:linear-gradient(110deg,#080e1800,#0b101ce0 38%);border-right:2px solid #c9eeff86}
+.meter small{color:#aeeaf1;letter-spacing:.12em}
+#nitro{box-shadow:0 2px 9px #45e9ff32}
+#mission{border-radius:2px;background:linear-gradient(105deg,#0b1422ee,#131a27df)}
+.drawer,.modal{background:linear-gradient(155deg,#162030f2,#0a0e17f5 75%);border-right-color:#a7cbff35}
+@media(prefers-reduced-motion:no-preference){.map,.meter,.telemetry{animation:appear .25s ease-out}}

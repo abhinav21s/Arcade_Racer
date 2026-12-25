@@ -24,7 +24,7 @@ function facade(id:number,neon:string){
     c.shadowColor=c.fillStyle=neon;c.shadowBlur=20;
     c.fillRect(0,883,512,4);c.fillRect(9,0,4,884);
   });
-  return new T.MeshBasicMaterial({map});
+  return new T.MeshStandardMaterial({map,emissiveMap:map,emissive:0xffffff,emissiveIntensity:.63,metalness:.32,roughness:.36});
 }
 
 export function city(road:Circuit){
@@ -33,7 +33,7 @@ export function city(road:Circuit){
   world.add(street);
   const steel=surface(0x253349,.37,.64),concrete=surface(0x526078),dark=surface(0x090e18);
   concrete.map=grit(156,74);
-  const tones=['#00edff','#ff461d','#dc3fff','#ffd493'];
+  const tones=[['#00eaff','#ff461d','#cc39ff','#ffd493'],['#ffd293','#ff6329','#9fefdf','#b2ccff'],['#58bcff','#bc6eff','#ff6256','#ffe1ba']][id];
   const neon=tones.map(c=>lit(new T.Color(c).getHex()));
   const towers=tones.map(c=>facade(id,c));
   const signs=['MIDNIGHT   //   24H','FREIGHT  09','WATERFRONT','駐車場   P','HIDEOUT','LOW   VOLTAGE','TUNNEL   /   EVADE','ALLEY   ↗   EVADE'].map((title,i)=>{
@@ -94,7 +94,15 @@ export function city(road:Circuit){
           fans.rotation.y=road.frame(m).yaw-side*1.05;
           street.add(fans);
         }
+        // Give the ground floor a recessed entrance, canopy and mullioned glazing.
         part(m,side*15,2,2,5,18,dark);
+        part(m,side*13.9,2.6,.14,1.8,16,towers[(n+1)%4]);
+        part(m,side*13.4,3.7,1.65,.22,17.5,steel);
+        for(let j=-3;j<=3;j++)part(m+j*2.4,side*13.7,2.35,.16,2.5,.12,steel);
+        if(i%2===0){
+          part(m+5,side*15.6,9,1.4,1.6,2.4,concrete);
+          for(let j=0;j<5;j++)part(m+5,side*14.83,8.55+j*.21,.09,.08,1.95,dark);
+        }
         part(m,side*13.9,4,12,2,.16,signs[(n+id)%6],-side*Math.PI/2);
         for(let j=-2;j<=2;j++)part(m+j*3,side*13.7,1.5,.12,2.6,.1,neon[n]);
       }else if(!quay||i%3===0){

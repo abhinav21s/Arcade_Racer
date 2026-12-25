@@ -91,12 +91,12 @@ export class Weather {
     this.spray.visible=p.speed>7;
     this.spray.position.copy(root.position);
     this.spray.quaternion.copy(root.quaternion);
-    this.spray.material.opacity=p.slide?.45:Math.min(.31,p.speed*.005);
+    this.spray.material.opacity=p.slide?.21:Math.min(.1,p.speed*.0019);
     for(let i=0;i<this.water.length;i+=3){
       const age=(t*4+i*.618)%1;
-      this.water[i]=(i%2?1:-1)*(.83+Math.sin(i)*age*.63);
+      this.water[i]=(i%2?1:-1)*(.83+Math.sin(i)*age*.92)-p.sideSpeed*age*.065;
       this.water[i+1]=.11+age*(.55+.5*Math.cos(i));
-      this.water[i+2]=1.5+age*Math.min(6,p.speed*.1);
+      this.water[i+2]=1.65+age*Math.min(8,p.speed*.13);
     }
     this.spray.geometry.attributes.position.needsUpdate=true;
     for(const band of this.bands){

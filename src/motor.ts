@@ -34,6 +34,26 @@ export function softShadow() {
 }
 const shade = softShadow();
 
+// Both ends of the car cast soft light onto the wet road in one draw call.
+function lampFootprint(){
+  const canvas=document.createElement('canvas');
+  canvas.width=128;canvas.height=256;
+  const c=canvas.getContext('2d')!;
+  for(let y=0;y<256;y++){
+    const t=y/255;
+    const width=5+t*41;
+    for(const side of [-1,1]){
+      const center=64+side*(13+8*t);
+      const g=c.createLinearGradient(center-width,0,center+width,0);
+      g.addColorStop(0,'transparent');g.addColorStop(.5,'white');g.addColorStop(1,'transparent');
+      c.fillStyle=g;c.globalAlpha=(1-t)**1.7;
+      c.fillRect(center-width,y,width*2,1);
+    }
+  }
+  return new T.CanvasTexture(canvas);
+}
+const headPattern=lampFootprint();
+
 export async function vehicle(id:number, color:string, kit?:{wing:boolean,glow:string}) {
   const spec = cars[id];
   if (!cache.has(spec.file)) {
@@ -121,7 +141,7 @@ export async function vehicle(id:number, color:string, kit?:{wing:boolean,glow:s
       body.add(pivot);
     });
   }
-  const paint = new T.MeshPhysicalMaterial({color, metalness:.55, roughness:.235, clearcoat:1, clearcoatRoughness:.12});
+  const paint = new T.MeshPhysicalMaterial({color, metalness:.55, roughness:.21, clearcoat:1, clearcoatRoughness:.075, envMapIntensity:1.22});
   const rear = new T.MeshStandardMaterial({color:0x920508, emissive:0xf90003, emissiveIntensity:.65,roughness:.22});
 
   model.traverse(obj => {
@@ -202,15 +222,27 @@ export async function vehicle(id:number, color:string, kit?:{wing:boolean,glow:s
   shadow.rotation.x = -Math.PI/2;
   shadow.position.y = .012;
   root.add(body,shadow);
+  function pool(color:number,length:number,width:number,z:number,reverse=false){
+    const material=new T.MeshBasicMaterial({color,map:headPattern,transparent:true,
+      blending:T.AdditiveBlending,depthWrite:false,opacity:.44});
+    const mesh=new T.Mesh(new T.PlaneGeometry(width,length),material);
+    mesh.rotation.set(-Math.PI/2,0,reverse?0:Math.PI);
+    mesh.position.set(0,.048,z);
+    root.add(mesh);
+    return mesh;
+  }
+  const headPool=pool(0xbadcff,8,6,-spec.length/2-3.8);
+  const brakePool=pool(0xff152a,2.6,4,spec.length/2+1.12,true);
   const glow=kit?new T.PointLight(kit.glow,5,3.8):null;
   if(glow){glow.position.y=.18;root.add(glow);}
   function dispose() {
     for(const wheel of wheels) {
-      if(spec.file==='m4'&&wheel.parent===body)wheel.children.forEach(part=>{
+      if(spec.file==='m4')wheel.children.forEach(part=>{
         if(part instanceof T.Mesh)part.geometry.dispose();
       });
     }
     for(const material of owned) material.dispose();
+    for(const mesh of [headPool,brakePool]){mesh.geometry.dispose();mesh.material.dispose();}
     shadow.material.dispose();
     shadow.geometry.dispose();
     if(spec.wing || kit?.wing) for(const child of body.children) {
@@ -220,6 +252,6 @@ export async function vehicle(id:number, color:string, kit?:{wing:boolean,glow:s
       }
     }
   }
-  return {root,body,paint,rear,wheels,model,dispose};
+  return {root,body,paint,rear,wheels,model,brakePool,dispose};
 }
 export type Vehicle = Awaited<ReturnType<typeof vehicle>>;

@@ -176,7 +176,7 @@ function menu(name='Hideout') {
   });
 }
 
-const projectedPlane=new T.PlaneGeometry(4.2,6.6);
+const projectedPlane=new T.PlaneGeometry(2.65,5.4);
 const shadowSurface=new T.MeshBasicMaterial({map:softShadow(),transparent:true,opacity:.46,depthWrite:false});
 async function start() {
   if(locked() || mode==='loading') return;
@@ -225,14 +225,14 @@ async function start() {
     }
     const shadow=new T.Mesh(projectedPlane,shadowSurface);
     shadow.rotation.x=-Math.PI/2;
-    shadow.position.set(.54,.022,.46);
+    shadow.position.set(0,.018,.05);
     car.root.add(shadow);
     car.model.traverse(obj=>{
       if(obj instanceof T.Mesh && !obj.material.transparent) obj.castShadow=true;
     });
     road.world.add(car.root);
     if(i===0){
-      const headlights=new T.SpotLight(0xd2eaff,225,42,.49,.6,1.32);
+      const headlights=new T.SpotLight(0xd2eaff,108,42,.49,.6,1.32);
       headlights.position.set(0,.68,-2.3);
       headlights.target.position.set(0,0,-14);
       car.root.add(headlights,headlights.target);
@@ -409,14 +409,15 @@ function follow(dt:number, pose:ReturnType<Driver['place']>){
   const wide=cameraMode===1;
   driver.vehicle.body.visible=!hood;
   const pos=driver.vehicle.root.position;
-  const back=hood?-.96:wide?8.8:6.28;
+  const suspension=driver.vehicle.body.rotation;
+  const back=(hood?-.96:wide?8.8:6.28)+(hood?0:suspension.x*4);
   const lift=hood?1.21:wide?3.7:2.07;
   // Dampen the camera boom in car space so rapid steering does not shake the horizon.
   boom=initialCamera?0:mix(boom,T.MathUtils.clamp(driver.sideSpeed*.075,-.64,.64),5,dt);
   const desired=pos.clone().addScaledVector(forward,-back);
   if(!hood)desired.addScaledVector(v(-forward.z,0,forward.x),-boom);
-  desired.y+=lift;
-  const target=road.point(z+(hood?18:12),x*.9+driver.steering*(hood?.8:.45));
+  desired.y+=lift+suspension.x*(hood?.6:.9);
+  const target=road.point(z+(hood?18:12)+Math.min(6,speed*.07),x*.9+driver.steering*(hood?.8:.45));
   target.y+=hood?1.05:.48;
   // Move with the chassis. Damping the absolute world position makes the
   // chase distance fluctuate whenever consecutive render frames differ.
@@ -703,7 +704,7 @@ function loop(now:number){
       rival.vehicle.root.visible=gap<385 || gap>road.length-15;
       if(rival.vehicle.root.visible)rival.place(road,alpha);
     }
-    road.lightAt(driver.vehicle.root.position,profile.quality);
+    road.lightAt(driver.vehicle.root.position,profile.quality,pose.z);
     streets.render(driver,alpha);
     road.animateCity(clock,pose.z);
     frameAverage=mix(frameAverage,dt,2,dt);

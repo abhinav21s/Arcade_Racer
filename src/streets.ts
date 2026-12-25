@@ -34,6 +34,7 @@ export class Streets {
   highSpeed=0;
   arrest=0;
   outOfSight=0;
+  spotted=false;
   scraping=false;
   lastBlock=-1;
   escape=false;
@@ -101,12 +102,13 @@ export class Streets {
   get pursuit(){return this.stage>=2}
   get status(){return ['CLEAR','PATROLS','PURSUIT','LOCKDOWN'][this.stage]}
   message(line:string,t=1.6){this.notice=line;this.ttl=t}
+  get escapeCash(){return Math.floor((1150+this.style)*.82*this.multiplier)}
   awards(place:number) {
     const success=this.outcome==='Finished';
     const keep=success?1:this.outcome==='Escaped'?.82:this.outcome==='Caught'?.16:.28;
     const rate=this.multiplier;
     const pot=1150+this.style+(success?[1150,670,340,140][place-1]:0);
-    return {cash:Math.floor(pot*keep*rate),rep:Math.round((75+this.style*.07+this.peak*1.4+(success?65:0))*keep)};
+    return {cash:this.outcome==='Escaped'?this.escapeCash:Math.floor(pot*keep*rate),rep:Math.round((75+this.style*.07+this.peak*1.4+(success?65:0))*keep)};
   }
   hit(severity:number) {
     if(this.cooldown>0)return;
@@ -148,14 +150,15 @@ export class Streets {
     this.emp=Math.max(0,this.emp-dt);
     this.oil=Math.max(0,this.oil-dt);
     p.damage=this.damage;
-    const dirty=Math.abs(p.x)>7 || p.x<-.3;
+    const shoulder=Math.abs(p.x)>7;
+    const wrongLane=p.x<-.3&&p.speed>2;
     const mods=this.wallet.mods;
     this.highSpeed=p.speed>49?this.highSpeed+dt:0;
-    let gain=(dirty?1.55:0)+(p.boosting?11:0)+(p.slide?4+14*p.slip+p.speed*.045:0)+(this.highSpeed>2?3.4:0);
+    let gain=(shoulder&&p.speed>2?4:wrongLane?1.55:0)+(p.boosting?11:0)+(p.slide?4+14*p.slip+p.speed*.045+p.control*3:0)+(this.highSpeed>2?3.4:0);
     if(p.slide){
       this.drift+=dt;
       this.streak+=dt;
-      this.style+=dt*clamp(p.speed*(.6+p.slip*3.5),10,145);
+      this.style+=dt*clamp(p.speed*(.6+p.slip*3.5),10,145)*(1+p.control*.85);
     }else this.streak=0;
     if(mods.includes(2)&&p.slide)gain*=1.12;
     if(mods.includes(1))gain*=.75;
@@ -222,7 +225,7 @@ export class Streets {
           goal=clamp(p.speed+(slot-gap)*.48,11,86);
           if(gap>4 && gap<12 && index===2)goal*=.74;
           if(this.emp>15)u.stunned=.2;
-          if(Math.abs(gap)<70 && !u.stunned && !road.covered(p.z,p.x) && Math.abs(road.turn(p.z+gap*.5)*gap)<.74)sight=true;
+          if(Math.abs(gap)<70 && !u.stunned && (!road.covered(p.z,p.x)||Math.abs(gap)<9&&Math.abs(c.x-p.x)<3.5&&p.speed<16) && Math.abs(road.turn(p.z+gap*.5)*gap)<.74)sight=true;
           if(Math.abs(gap)<6.5 && Math.abs(p.x-c.x)<3.65&&!u.stunned)close=true;
         }
         c.speed+=clamp(((u.stunned?0:goal)-c.speed),-18*dt,12*dt);
@@ -243,10 +246,12 @@ export class Streets {
         c.contact=Math.max(0,c.contact-dt);
       }
     }
-    for(const r of field.slice(1))this.pass(p,r,16);
+    for(let i=1;i<field.length;i++)this.pass(p,field[i],16);
     if(this.pursuit){
+      if(sight&&!this.spotted&&this.outOfSight>.5)this.message('POLICE  /  VISUAL REGAINED');
+      this.spotted=sight;
       this.arrest=clamp(this.arrest+dt*(close && p.speed<16?1:-.9),0,3);
-      this.outOfSight=clamp(this.outOfSight+dt*(sight?-1.5:1),0,4);
+      this.outOfSight=clamp(this.outOfSight+dt*(sight||p.speed<5?-1.5:1),0,4);
       if(this.arrest>=3)this.outcome='Caught';
       if(this.outOfSight>=4){
         if(this.escape)this.outcome='Escaped';

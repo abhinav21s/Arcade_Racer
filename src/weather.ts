@@ -57,13 +57,19 @@ export class Weather {
     this.rain.visible=!this.road.covered(z,x);
     this.rain.position.copy(p.vehicle.root.position);
     this.rain.geometry.setDrawRange(0,[480,1200,1900][quality]);
-    for(let i=0;i<a.length;i+=6){
+    const activeDrops=this.rain.visible?this.rain.geometry.drawRange.count*3:0;
+    for(let i=0;i<activeDrops;i+=6){
       a[i]=T.MathUtils.euclideanModulo(a[i]+16+dt*(2-forward.x*p.speed),32)-16;
       a[i+1]=T.MathUtils.euclideanModulo(a[i+1]+3-dt*19,18)-3;
       a[i+2]=T.MathUtils.euclideanModulo(a[i+2]+20-dt*forward.z*p.speed,40)-20;
       a[i+3]=a[i]+.04;a[i+4]=a[i+1]-.4;a[i+5]=a[i+2];
     }
-    this.rain.geometry.attributes.position.needsUpdate=true;
+    if(activeDrops){
+      const attr=this.rain.geometry.attributes.position as T.BufferAttribute;
+      attr.clearUpdateRanges();
+      attr.addUpdateRange(0,activeDrops);
+      attr.needsUpdate=true;
+    }
     const root=p.vehicle.root;
     if(p.slide&&z-this.last>.48){
       const frame=this.road.frame(z-1.5);

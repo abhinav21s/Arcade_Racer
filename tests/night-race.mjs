@@ -47,7 +47,13 @@ try{
  await page.evaluate(()=>{if(qa.mode==='intro')qa.action('skip');window.requestAnimationFrame=()=>0});
  const photo=name=>process.env.SHOTS && page.screenshot({path:process.env.SHOTS+'/'+name+'.jpg'});
  await photo('showroom');
- await page.evaluate(async()=>{qa.action('tab:Mods');await qa.start();qa.loop(performance.now())});
+ await page.evaluate(async()=>{qa.action('start');
+   if(!document.querySelector('[data-action="job:0"]'))throw Error('Missing job board');
+   qa.action('start');
+   if(!document.querySelector('[data-action="accept"]'))throw Error('Missing briefing');
+   qa.action('accept');
+   while(qa.mode==='loading')await new Promise(resolve=>setTimeout(resolve,30));
+   if(qa.mode!=='race')throw Error('Job failed to start');qa.loop(performance.now())});
  await photo('grid');
  console.log(await page.evaluate(()=>{
    const q=qa,p=q.player,s=q.streets;

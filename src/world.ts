@@ -129,8 +129,8 @@ export function showroom() {
       c.beginPath();c.moveTo(80+i*112,392);c.lineTo(189+i*112,124);c.lineTo(265+i*112,124);c.lineTo(156+i*112,392);c.fill();
     }
     c.font='italic 900 204px Arial';c.fillStyle='#cbd3df';
-    c.fillText('NEON',565,275);
-    c.font='bold 63px Arial';c.fillText('A R C A D E    R A C E R',575,371);
+    c.fillText('HIDEOUT',565,275,1390);
+    c.font='bold 63px Arial';c.fillText('U N D E R G R O U N D    /    P I T   0 7',575,371,1370);
     c.fillStyle='#ff4d1a';c.fillRect(0,496,2048,16);
   });
   for(const side of [-1,1]){
@@ -138,6 +138,21 @@ export function showroom() {
     banner.position.set(side*1.7,2.73,side*8.84);
     banner.rotation.y=side>0?Math.PI:0;
     hall.add(banner);
+  }
+  // Overhead cable trays, plumbing and amber service lights.
+  for(const side of [-1,1]){
+    for(let i=0;i<4;i++){
+      const pipe=new T.Mesh(new T.CylinderGeometry(.09,.09,18,12),i===1?amber:steel);
+      pipe.rotation.x=Math.PI/2;
+      pipe.position.set(side*(3.3+i*.32),4.36,0);
+      shell.add(pipe);
+    }
+    for(let i=-4;i<=4;i++){
+      box(shell,rib,side*4,4.2,i*2,1.9,.09,.12);
+      box(shell,steel,side*4.88,5,i*2,.07,1.6,.07);
+      box(shell,steel,side*5,.01,i*2,.56,.02,1.97);
+      for(let j=0;j<8;j++)box(shell,rib,side*5,.025,i*2-.85+j*.24,.5,.015,.054);
+    }
   }
   batch(shell);
   const key=new T.DirectionalLight(0xff6840,1.15);

@@ -16,6 +16,8 @@ export class Driver {
   slide=false;
   spinTime=0;
   slip=0;
+  control=0;
+  private driftBias=[.44,.56,.38][this.spec];
   private yawSlip=0;
   private throttle=0;
   charge=1;
@@ -68,13 +70,13 @@ export class Driver {
     const load=clamp(this.pitch/.05,-1,1);
     const lateralUse=clamp(Math.abs(this.roll)/.08,0,1);
     const available=surface*Math.sqrt(1-.42*lateralUse*lateralUse);
-    const driveLimit=available*18*(1+.17*load);
+    const driveLimit=available*18*(1+.17*load)*(this.boosting?1.65:1);
     const brakeLimit=available*(gripKit?31:26)*(1-.1*load);
     const torque=spec.accel*health*(1-shift)*(1-.34*this.speed/top);
     const power=this.throttle*torque+(this.boosting?14:0);
     const thrust=cmd.brake?-brakeLimit:Math.min(power,driveLimit)-(1-this.throttle)*1.7;
     const drag=(this.speed/top)**2*spec.accel*.66;
-    const scrub=this.slip*(counter?2.5:7);
+    const scrub=this.slip*(8-5.6*this.control);
     const acceleration=thrust-drag-(off?6:0)-scrub-road.frame(this.z).pitch*9.81;
     this.speed=clamp(this.speed+dt*acceleration,0,top*1.16);
 
@@ -85,11 +87,17 @@ export class Driver {
     const demand=(target-this.sideSpeed)*(handbrake?3.4:6.1);
     const curve=clamp(turn*this.speed*this.speed,-33,33);
     const overload=Math.max(0,Math.abs(demand)-lateralLimit);
-    const kick=handbrake?this.steering*[.44,.56,.38][this.spec]:0;
+    // Keep rear slip while balancing the throttle. Counter-steering trims yaw.
+    const balance=this.slide&&cmd.gas&&!cmd.brake&&Math.abs(this.steering)<.48;
+    const hold=balance?this.yawSlip*.91:0;
+    const kick=handbrake?this.steering*this.driftBias:hold;
     const slipTarget=kick+Math.sign(demand)*Math.min(.23,overload*.004*ratio);
     this.yawSlip=damp(this.yawSlip,slipTarget,counter?10:handbrake?6:4,dt);
     this.slip=Math.abs(this.yawSlip);
     this.slide=this.speed>11&&this.slip>(this.slide?.063:.105);
+    const clean=this.slide&&!off&&!this.contact&&!cmd.brake;
+    const sweetSpot=clamp(1-Math.abs(this.slip-.32)*3,0,1);
+    this.control=damp(this.control,clean?sweetSpot*(counter?1:balance?.93:.65):0,7,dt);
     const limit=lateralLimit*(1-.42*this.slip);
     const change=clamp(demand,-limit,limit);
     this.sideSpeed+=dt*(change-curve);
@@ -106,7 +114,7 @@ export class Driver {
       }
     }
     this.pitch=damp(this.pitch,clamp(acceleration*.0024,-.052,.039),7,dt);
-    this.roll=damp(this.roll,change*.0023,7,dt);
+    this.roll=damp(this.roll,-change*.00265,7,dt);
     if(Math.abs(this.x)>8.32) {
       this.x=Math.sign(this.x)*8.32;
       if(!this.contact) this.speed*=1-Math.min(.4,Math.abs(this.sideSpeed)*.026);

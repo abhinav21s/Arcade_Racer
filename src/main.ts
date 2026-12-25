@@ -1,3 +1,5 @@
+import {contracts,Mission} from './contracts';
+let mission:Mission;
 import '@fontsource/barlow-condensed/latin-800-italic.css';
 import '@fontsource/rajdhani/latin-600.css';
 import '@fontsource/rajdhani/latin-700.css';
@@ -16,7 +18,7 @@ const canvas=renderer.domElement;
 const camera=new T.PerspectiveCamera(41,1,.08,1400);
 const garage=showroom();
 const saveKey='neon-motorsport-v1';
-const defaults={ambience:true,bag:wallet(),car:0,track:0,colors:cars.map(c=>c.paint),won:false,menu:0,race:1,volume:.42,
+const defaults={contract:0,ambience:true,bag:wallet(),car:0,track:0,colors:cars.map(c=>c.paint),won:false,menu:0,race:1,volume:.42,
   motor:true,assist:true,quality:1,expert:false,view:0,best:{} as Record<string,number>};
 function getProfile():typeof defaults {
   try {return {...defaults,...JSON.parse(localStorage.getItem(saveKey) || '{}')};}
@@ -31,7 +33,7 @@ if(bank.rep<reputation[profile.track])profile.track=0;
 const money=(n:number)=>'$'+Math.round(n).toLocaleString('en-US');
 let weather:Weather;
 let streets:Streets;
-const cost=()=>Math.min(bank.cash,Math.ceil(bank.damage[selection]*9));
+const cost=()=>Math.ceil(bank.damage[selection]*9);
 function repairButton(){
   return bank.damage[selection]?button('repair','Repair '+Math.ceil(bank.damage[selection])+'% damage · '+money(cost()),'credits'):'';
 }
@@ -121,15 +123,18 @@ function content() {
       ${kits.map((kit,i)=>`<label><span>${kit.name}<small>${kit.tip}</small></span>${bank.mods.includes(i)?'<b>Installed</b>':kit.rep>bank.rep?'<b>Locked · '+kit.rep+' REP</b>':button('kit:'+i,money(kit.price),'switch')}</label>`).join('')}
       <p>Mods apply across your fleet. Use Q and R in a pursuit. Higher tiers and Expert races pay more.</p></section>`;
   }
-  if(tab==='Routes') return `<section class="drawer"><small>RACE SETUP</small><h2>Circuits</h2>
+  if(tab==='Routes') return `<section class="drawer"><small>RACE SETUP</small><h2>Routes</h2>
     ${tracks.map((track,i)=>button('track:'+i,`<svg viewBox="-20 -20 140 104"><path d="${outline(i)}"/></svg><span>${track.name}<small>${track.location}　 ·　 ${bank.rep<reputation[i]?'LOCKED · '+reputation[i]+' REP':'TIER '+(i+1)}</small></span>`,i===profile.track?'route chosen':'route')).join('')}
+    <h2>Contracts</h2>
+    ${contracts.map((job,i)=>button('job:'+i,`<b>${job.name} · ${job.risk}</b><span>${job.goal}</span><small>${bank.rep<job.unlock?'Locked · '+job.unlock+' REP':'+'+money(job.cash)+' / +'+job.rep+' REP'}</small>`,i===profile.contract?'job chosen':'job')).join('')}
+    <p>Finish or escape to collect a completed contract. Escape pays 82% of the race pot. Capture and crashes forfeit the bonus.</p>
     </section>`;
   if(tab==='Music') return `<section class="drawer"><small>SOUNDTRACK</small><h2>Music</h2>
     <label>Hideout</label>${choices('menu',songs,profile.menu)}
     <label>Race</label>${choices('race',songs,profile.race)}
     <label>Volume<input aria-label="Music volume" type="range" min="0" max="100" value="${profile.volume*100}"></label>
     ${toggle('motor','Engine sound',profile.motor)}${toggle('ambience','Street sounds & radio',profile.ambience)}</section>`;
-  if(tab==='Controls') return `<section class="drawer"><small>DRIVER GUIDE</small><h2>Controls</h2>
+  if(tab==='Controls') return `<section class="drawer"><small>DRIVER GUIDE</small><h2>Controls</h2><p>Hold Space and steer above 40 km/h to drift. Release and counter-steer to recover. Hit Vega from behind with a closing speed above 32 km/h. Slide under red and blue gates for Sideways.</p>
     ${[['Steer','A D　/　← →'],['Throttle','W　/　↑'],['Brake','S　/　↓'],['Handbrake drift','SPACE'],['Nitro','E'],['Escape / keep racing','X'],['Oil / EMP','Q / R'],['Camera','C'],['Pause','ESC']].map(([k,b])=>'<label>'+k+'<kbd>'+b+'</kbd></label>').join('')}
     <p>Heat 40 brings patrols. At 70, press X to escape or keep racing. At 90, watch for roadblocks. Stay out of sight for four seconds in a tunnel or the marked right lane. Drive clean on the right to cool down.</p>
     ${toggle('assist','Auto throttle',profile.assist)}<p>Gamepad　 ·　 Left stick to steer, RT to accelerate, LT to brake, B to drift, A for nitro.</p></section>`;
@@ -159,7 +164,7 @@ function menu(name='Hideout') {
     ${content()}
     <footer>
     <div class="switchcar">${button('prev','‹')} <span>${cars[selection].make}　 /　 ${cars[selection].name}</span> ${button('next','›')}</div>
-    ${button('tab:Routes','<svg viewBox="-20 -20 140 104"><path d="'+outline(profile.track)+'"/></svg><span><small>2 LAPS　 /　 '+track.location+'</small>'+track.name+'</span>','route')}
+    ${button('tab:Routes','<svg viewBox="-20 -20 140 104"><path d="'+outline(profile.track)+'"/></svg><span><small>'+contracts[profile.contract].name+'　 /　 '+track.location+'</small>'+track.name+'</span>','route')}
     ${button(locked()?'locked':'start',locked()?'Buy · '+money(prices[selection]):'Run the streets　 ❯','cta')}
     </footer>`;
   ui.querySelector('input')?.addEventListener('input',e=>{
@@ -205,7 +210,17 @@ async function start() {
   const ids=[selection,1,0,1];
   const colors=[profile.colors[selection],'#00d7be','#dadde0','#eb329f'];
   field=await Promise.all(ids.map(async(id,i)=>{
-    const car=await vehicle(id,colors[i],i===0?bank:undefined);
+    const car=await vehicle(id,colors[i],i===0?bank:{wing:i===1,glow:colors[i]});
+    if(i===1&&profile.contract===3){
+      const tag=document.createElement('canvas');
+      tag.width=256;tag.height=64;
+      const ctx=tag.getContext('2d')!;
+      ctx.fillStyle='#ff2055';ctx.fillRect(0,0,256,64);
+      ctx.fillStyle='white';ctx.font='bold 40px Arial';ctx.textAlign='center';
+      ctx.fillText('VEGA',128,47);
+      const badge=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(tag)}));
+      badge.position.y=2;badge.scale.set(2,.5,1);car.root.add(badge);
+    }
     const shadow=new T.Mesh(projectedPlane,shadowSurface);
     shadow.rotation.x=-Math.PI/2;
     shadow.position.set(.54,.022,.46);
@@ -229,6 +244,9 @@ async function start() {
   driver.damage=bank.damage[selection];
   streets=new Streets(road,bank,profile.track,profile.expert);
   streets.damage=driver.damage;
+  mission=new Mission(profile.contract);
+  if(mission.id===4)road.gates(true);
+  if(mission.id===5)streets.heat=72;
   await streets.populate();
   begin(streets);
   weather=new Weather(road,bank.trail);
@@ -240,9 +258,13 @@ async function start() {
 }
 function leave() {
   silence();weather?.dispose();
+  road?.gates(false);
   streets?.dispose();
   for(const racer of field) {
     const car=racer.vehicle;
+    for(const child of car.root.children){
+      if(child instanceof T.Sprite){child.material.map?.dispose();child.material.dispose();}
+    }
     road.world.remove(car.root);
     car.dispose();
   }
@@ -255,7 +277,7 @@ function raceUI() {
   ui.innerHTML=`<div class="telemetry"><strong id="rank"></strong><b id="lap"></b><span id="timer"></span></div>
     <div class="heat"><strong id="alert"></strong><div id="bar"></div><span id="pot"></span>
 <div id="chase"></div>${button('escape','X · Escape','escape')}</div>
-    <div id="event"></div>
+    <div id="mission"></div><div id="event"></div>
     <svg class="map" viewBox="-20 -20 140 104"><path d="${outline(profile.track)}"/>${field.map(()=>'<circle r="2.6"/>').join('')}${streets.police.map(()=>'<circle class="cop" r="2"/>').join('')}</svg>
     <div class="prompt"></div><div id="advice"></div><div class="meter"><small id="gear"></small><strong id="speed"></strong> KM/H<div id="nitro"></div></div>
     <div class="raceActions">${button('camera','CAM　C')}${button('pause','Ⅱ')}</div>
@@ -272,6 +294,7 @@ function raceUI() {
 function pause() {
   if(mode!=='race')return;
   mode='pause';silence();
+  bank.damage[selection]=Math.min(95,streets.damage);save();
   held.clear();
   music.pause();engine.pause();
   ui.innerHTML=`<section class="modal"><small>${tracks[profile.track].name}</small><h2>Paused</h2>
@@ -289,6 +312,11 @@ function finish() {
   const best=profile.best[record()]??Infinity;
   if(result==='Finished')profile.best[record()]=Math.min(driver.finish,best);
   const prize=streets.awards(place);
+  const paid=mission.reward(streets,prize.cash);
+  if(paid){
+    prize.cash+=mission.job.cash;
+    prize.rep+=mission.job.rep;
+  }
   bank.cash+=prize.cash;
   bank.rep+=prize.rep;
   bank.damage[selection]=Math.min(95,streets.damage+(result==='Caught'?40:0));
@@ -296,6 +324,8 @@ function finish() {
   ui.innerHTML=`<section class="modal"><small>${tracks[profile.track].name}　 /　 P${place} OF 4</small>
   <h2>${result}</h2>
   <p>${fmt(elapsed)} · ${driver.finish?(driver.finish<best?'Personal best':'Best '+fmt(best)):result==='Escaped'?'82% retained':result==='Caught'?'84% seized':'72% lost'}</p>
+  <label>${mission.job.name}<b>${paid?'Paid · +'+money(mission.job.cash)+' / +'+mission.job.rep+' REP':'Contract failed'}</b></label>
+  <label>Damage <b>${Math.ceil(bank.damage[selection])}%</b></label>
   <label>Peak heat <b>${Math.floor(streets.peak)} / 100</b></label>
   <label>${streets.drift.toFixed(1)} s drift · ${streets.passes} near misses<b>${Math.floor(streets.style)} STYLE</b></label>
   <label>Take home <b>+${money(prize.cash)}　 +${prize.rep} REP</b></label>
@@ -334,9 +364,22 @@ function advance(dt:number) {
     if(r.z>=road.length*2) r.finish=elapsed;
   }
   if(!driver.finish)streets.update(dt,driver,field,held.has('KeyQ'),held.has('KeyR'));
+  mission.update(dt,streets,driver);
   for (let i=0;i<field.length;i++){
     for(let j=i+1;j<field.length;j++){
-      if (!field[i].finish && !field[j].finish) contact(field[i],field[j]);
+      if (!field[i].finish && !field[j].finish) {
+        const a=field[i],b=field[j];
+        const impact=Math.hypot(a.speed-b.speed,a.sideSpeed-b.sideSpeed);
+        const fresh=!a.contact&&!b.contact;
+        contact(a,b);
+        if(i===0&&fresh&&a.contact&&impact>3){
+          streets.hit(Math.min(22,impact*.42));
+          if(j===1&&mission.id===3&&!mission.missed&&!mission.down&&impact>9&&a.speed>b.speed){
+            b.spinTime=1;b.sideSpeed=b.x>0?12:-12;
+            mission.down=true;streets.message('VEGA DISABLED');
+          }
+        }
+      }
     }
   }
 }
@@ -383,8 +426,11 @@ function hud(){
   heat.style.setProperty('--level',s.heat+'%');
   heat.style.setProperty('--tint',['#5df7ff','#ffae35','#ff5024','#ff234a'][s.stage]);
   set('alert','HEAT  '+Math.floor(s.heat)+'   /   '+s.status);
+  const gap=mission.next-driver.z;
+  const hint=mission.id===4&&mission.gates<3&&gap>0&&gap<160?' · '+Math.ceil(gap)+' m':'';
+  set('mission',mission.job.goal+' '+mission.progress+hint);
   set('pot',money((1150+s.style)*s.multiplier)+'  ×'+s.multiplier.toFixed(2)+'   ·   DMG '+Math.floor(s.damage)+'%');
-  set('event',s.ttl>0?s.notice:s.streak?'DRIFT   +'+Math.floor(s.style):'');
+  set('event',s.ttl>0?s.notice:s.streak?'SLIDE '+Math.round(driver.slip*57.3)+'°  +'+Math.floor(s.style):s.pursuit&&s.outOfSight===0?'POLICE VISUAL':'');
   const escape=heat.querySelector<HTMLButtonElement>('button')!;
   escape.hidden=!s.pursuit;
   const choice=s.escape?'X · Resume race':'X · Escape';
@@ -435,6 +481,7 @@ function action(code:string){
     return;
   }
   if(key==='escape' && mode==='race' && streets.pursuit){streets.escape=!streets.escape;return;}
+  if(key==='repair'&&bank.cash<cost()){ui.querySelector('[data-action=repair]')!.textContent='Need '+money(cost()-bank.cash)+' more';return;}
   if(key==='repair'){
     bank.cash-=cost();bank.damage[selection]=0;save();
     if(mode==='results')leave();
@@ -491,7 +538,13 @@ function action(code:string){
     close.textContent='Close';close.onclick=()=>dialog.remove();
     dialog.append(close);dialog.showModal();return;
   }
-  if(key==='track' && bank.rep>=reputation[i])profile.track=i;
+  if(key==='job'||key==='track'){
+    const scroll=ui.querySelector('.drawer')?.scrollTop??0;
+    if(key==='job'&&bank.rep>=contracts[i].unlock)profile.contract=i;
+    if(key==='track'&&bank.rep>=reputation[i])profile.track=i;
+    save();menu('Routes');ui.querySelector('.drawer')?.scrollTo(0,scroll);return;
+  }
+
   if(key==='view')profile.view=i;
   if(key==='quality'){profile.quality=i;resize();}
   if(key==='sound'){

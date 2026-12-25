@@ -14,6 +14,7 @@ export class Driver {
   steering=0;
   brake=false;
   slide=false;
+  spinTime=0;
   slip=0;
   private yawSlip=0;
   private throttle=0;
@@ -94,7 +95,16 @@ export class Driver {
     this.sideSpeed+=dt*(change-curve);
     this.x+=this.sideSpeed*dt;
     const direction=Math.atan2(this.sideSpeed,Math.max(16,this.speed));
-    this.angle=damp(this.angle,direction+this.yawSlip,10,dt);
+    if(!this.spinTime)this.angle=damp(this.angle,direction+this.yawSlip,10,dt);
+    if(this.spinTime>0){
+      this.spinTime=Math.max(0,this.spinTime-dt);
+      this.angle+=dt*Math.PI*2;
+      this.speed*=Math.exp(-dt*1.15);
+      if(!this.spinTime){
+        this.angle-=Math.PI*2;
+        this.previous.angle-=Math.PI*2;
+      }
+    }
     this.pitch=damp(this.pitch,clamp(acceleration*.0024,-.052,.039),7,dt);
     this.roll=damp(this.roll,change*.0023,7,dt);
     if(Math.abs(this.x)>8.32) {

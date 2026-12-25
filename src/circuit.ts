@@ -96,7 +96,7 @@ export class Circuit {
       ctx.stroke();
     }
     asphalt.anisotropy=8;
-    this.strip(-7,7,0,new T.MeshStandardMaterial({map:asphalt,roughness:.24,metalness:.48,bumpMap:asphalt,bumpScale:.012}),10);
+    this.strip(-7,7,0,new T.MeshStandardMaterial({map:asphalt,roughness:.16,metalness:.57,bumpMap:asphalt,bumpScale:.012}),10);
     const terrain=new T.MeshStandardMaterial({color:track.grass,map:grit(187,75),roughness:1});
     this.strip(id===2?-11:-23,23,-.11,terrain,13);
     for (const side of [-1,1]) {
@@ -181,6 +181,25 @@ export class Circuit {
   frame(m:number,span=1) {
     const forward=this.point(m+span).sub(this.point(m-span)).normalize();
     return {forward, yaw:Math.atan2(-forward.x,-forward.z),pitch:Math.asin(forward.y)};
+  }
+  private checkpoints=new T.Group();
+  gates(active:boolean){
+    this.checkpoints.visible=active;
+    if(!active||this.checkpoints.children.length)return;
+    this.world.add(this.checkpoints);
+    const blue=lit(0x00ddff),red=lit(0xff1344),steel=surface(0x162239);
+    for(let i=1;i<=4;i++){
+      const m=this.length*i/5;
+      const gate=new T.Group();
+      gate.position.copy(this.point(m));
+      gate.rotation.y=this.frame(m).yaw;
+      for(const side of [-1,1]){
+        box(gate,steel,side*9,2.6,0,.28,5.2,.42);
+        for(let k=0;k<7;k++)box(gate,side>0?red:blue,side*(k+ .5)*1.26,5.2,0,1.19,.22,.28);
+      }
+      batch(gate);
+      this.checkpoints.add(gate);
+    }
   }
   private runoff(){
     const rubber=surface(0x171a20,.86,0);

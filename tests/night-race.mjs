@@ -1,4 +1,32 @@
 import assert from 'node:assert/strict';
+import {buildSync} from 'esbuild';
+
+const compiled=buildSync({entryPoints:['src/contracts.ts'],write:false,format:'esm'});
+const {Mission}=await import('data:text/javascript;base64,'+Buffer.from(compiled.outputFiles[0].contents).toString('base64'));
+const race={outcome:'Finished',damage:15,heat:90,course:{length:1000},message(){}};
+assert.ok(new Mission(0).reward(race,0));
+assert.ok(new Mission(2).reward(race,0));
+assert.ok(!new Mission(2).reward({...race,damage:16},0));
+const courier=new Mission(1);
+const escape={...race,outcome:'Escaped'};
+assert.ok(!courier.reward(escape,1999));
+assert.ok(courier.reward(escape,2000));
+const pursuit=new Mission(5);
+const car={z:0,slide:true};
+pursuit.update(19,race,car);
+pursuit.update(1,{...race,heat:89},car);
+assert.equal(pursuit.seconds,0);
+pursuit.update(20,race,car);
+assert.ok(pursuit.reward(race,0));
+const drift=new Mission(4);
+for(const z of [200,400,600])drift.update(.01,race,{z,slide:z!==400});
+assert.equal(drift.gates,2);
+drift.update(.01,race,{z:800,slide:true});
+assert.ok(drift.reward(race,0));
+assert.ok(!drift.reward({...race,outcome:'Caught'},9999));
+const rival=new Mission(3);
+rival.update(.01,race,{z:1000,slide:false});
+assert.ok(rival.missed);
 import {createServer} from 'vite';
 import {chromium} from 'playwright-core';
 // Only this local test server exposes game state and allows the AI to drive the player.
@@ -56,6 +84,14 @@ try{
     for(let i=0;i<370;i++)q.advance(1/120);
    }
    q.bank.rep=500;
+   q.action('garage');
+   q.action('tab:Routes');
+   for(let i=0;i<6;i++){
+     document.querySelector('[data-action="job:'+i+'"]').click();
+     if(q.profile.contract!==i)throw Error('Contract selection failed');
+   }
+   q.action('job:0');
+   await q.start();
    for(let i=0;i<3;i++){
      if(q.bank.damage[0])q.action('repair');else q.action('garage');q.action('track:'+i);await q.start();
      const p=q.player,s=q.streets,r=q.road;

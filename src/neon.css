@@ -130,3 +130,9 @@ button:disabled{opacity:.65;cursor:wait}
 .map .cop{fill:#1856ff;stroke:#ffd9e3}
 #bar{position:relative}
 #bar:before{content:'';position:absolute;inset:-2px 0;background:linear-gradient(to right,transparent 40%,#fff 40% 40.6%,transparent 40.6% 70%,#fff 70% 70.6%,transparent 70.6% 90%,#fff 90% 90.6%,transparent 90.6%)}
+
+.job{display:grid;width:100%;text-align:left;padding:.7em 1em;margin-bottom:.45em;background:#131c2c;border-left:3px solid #435063}
+.job small{color:#65efff}
+#mission{position:absolute;bottom:4%;left:50%;transform:translateX(-50%);background:var(--glass);padding:.55em 1em;border-bottom:2px solid #37ffff;text-align:center}
+@media(pointer:coarse){#mission{bottom:15%;font-size:.88em}}
+@media(orientation:portrait){#mission{bottom:34%;width:90%}}

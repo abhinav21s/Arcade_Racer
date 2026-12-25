@@ -10,7 +10,8 @@ export const cars = [
   { name:'M4 Drift Club', make:'BMW', file:'m4', paint:'#811ced', speed:275, accel:12.1, grip:12.1, length:4.79, kg:1550, drift:.73, price:3400, wing:false },
   { name:'M4 Time Attack', make:'BMW', file:'m4', paint:'#c6fa37', speed:313, accel:12.5, grip:15.6, length:4.79, kg:1480, drift:.34, price:9400, wing:true },
   { name:'458 Midnight GT', make:'Ferrari', file:'ferrari', paint:'#24549a', speed:357, accel:13.3, grip:13.6, length:4.53, kg:1420, drift:.41, price:15800, wing:true },
-  { name:'Concept 004', make:'Concept', file:'concept', paint:'#b72349', speed:350, accel:14.2, grip:14.7, length:4.71, kg:1590, drift:.39, price:17200, wing:false }
+  { name:'Concept 004', make:'Concept', file:'concept', paint:'#b72349', speed:350, accel:14.2, grip:14.7, length:4.71, kg:1590, drift:.39, price:17200, wing:false },
+  { name:'004 Clubsport', make:'Concept', file:'concept', paint:'#36d0ab', speed:318, accel:13.7, grip:16.2, length:4.71, kg:1430, drift:.31, price:13600, wing:true }
 ];
 export const paints = ['#ff3516','#ffc126','#00b6bb','#1672fe','#d4d9e4','#23232e'];
 const draco = new DRACOLoader().setDecoderPath('./draco/');

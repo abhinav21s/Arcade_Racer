@@ -143,7 +143,7 @@ try{
    }
    return roster;
  });
- assert.deepEqual(fleet.map(row=>row[0]),[2,3,4,5,6]);
+ assert.deepEqual(fleet.map(row=>row[0]),[2,3,4,5,6,7]);
  assert.ok(fleet.every(([,speed,wheels,damage])=>speed>0&&wheels===4&&Number.isFinite(damage)));
  assert.deepEqual(errors,[]);
 }finally{await browser?.close();await server.close()}

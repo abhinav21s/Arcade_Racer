@@ -126,5 +126,24 @@ try{
  await page.reload();
  await page.waitForSelector('.intro,header');
  assert.equal(await page.evaluate(()=>qa.bank.mods.length),6);
+ const fleet=await page.evaluate(async()=>{
+   const q=qa;
+   if(q.mode==='intro')q.action('skip');
+   q.bank.cash=100000;
+   const roster=[];
+   for(let id=2;id<q.profile.colors.length;id++){
+     // Reload restores the last raced car, which was the starter.
+     if(id===2)q.action('next');
+     q.action('next');
+     q.action('locked');
+     await q.start();
+     for(let i=0;i<610;i++)q.advance(1/120);
+     roster.push([q.player.spec,q.player.speed,q.player.vehicle.wheels.length,q.player.damage]);
+     q.action('garage');
+   }
+   return roster;
+ });
+ assert.deepEqual(fleet.map(row=>row[0]),[2,3,4,5,6]);
+ assert.ok(fleet.every(([,speed,wheels,damage])=>speed>0&&wheels===4&&Number.isFinite(damage)));
  assert.deepEqual(errors,[]);
 }finally{await browser?.close();await server.close()}

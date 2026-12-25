@@ -26,6 +26,8 @@ function getProfile():typeof defaults {
 }
 const profile=getProfile();
 const bank=profile.bag;
+profile.colors=cars.map((car,i)=>profile.colors[i]??car.paint);
+bank.damage=cars.map((_,i)=>bank.damage[i]??0);
 const neonPaint=['#00e9ff','#ff4218','#ef1263','#884dff','#abff45','#fffdf1'];
 if(!bank.owned.includes(profile.car)) bank.owned.push(profile.car);
 if(profile.won&&!bank.owned.includes(2))bank.owned.push(2);
@@ -106,7 +108,7 @@ function content() {
   const car=cars[selection];
   if(tab==='Hideout') return `
     <section class="spec">
-      <div class="eyebrow"><b>0${selection+1}</b> / 03　 ·　 ${car.make}</div>
+      <div class="eyebrow"><b>0${selection+1}</b> / ${String(cars.length).padStart(2,'0')}　 ·　 ${car.make}</div>
       <h1>${car.name}</h1>
       <div class="stats">${[['TOP SPEED',car.speed+' km/h'],['0–100 KM/H',(28.4/car.accel).toFixed(1)+' s'],['GRIP',(car.grip/9.81).toFixed(2)+' g']].map(([key,val])=>'<span>'+key+'<strong>'+val+'</strong></span>').join('')}</div>
       <div class="swatches">${paints.map((c,i)=>button('paint:'+i,'<i style="background:'+c+'"></i><span class="sr">Paint '+(i+1)+'</span>',c===profile.colors[selection]?'active':'' )).join('')}</div>
@@ -119,7 +121,7 @@ function content() {
     return `<section class="drawer shop"><small>${money(bank.cash)} · ${bank.rep} REP　 /　 CREW UPGRADES</small><h2>Workshop</h2>
       ${repairButton()}
       <label>Underglow ${tint('glow')}</label><label>Drift trails ${tint('trail')}</label>
-      ${selection===2?'<label>Carbon wing <b>Factory fitted</b></label>':toggle('wing','Carbon wing',bank.wing)}
+      ${cars[selection].wing?'<label>Carbon wing <b>Factory fitted</b></label>':toggle('wing','Carbon wing',bank.wing)}
       ${kits.map((kit,i)=>`<label><span>${kit.name}<small>${kit.tip}</small></span>${bank.mods.includes(i)?'<b>Installed</b>':kit.rep>bank.rep?'<b>Locked · '+kit.rep+' REP</b>':button('kit:'+i,money(kit.price),'switch')}</label>`).join('')}
       <p>Mods apply across your fleet. Use Q and R in a pursuit. Higher tiers and Expert races pay more.</p></section>`;
   }
@@ -207,7 +209,7 @@ async function start() {
     if(road?.world.background instanceof T.Texture) road.world.background.dispose();
     road=new Circuit(profile.track);
   }
-  const ids=[selection,1,0,1];
+  const ids=[selection,1,profile.track===0?0:4,profile.track===2?5:3];
   const colors=[profile.colors[selection],'#00d7be','#dadde0','#eb329f'];
   field=await Promise.all(ids.map(async(id,i)=>{
     const car=await vehicle(id,colors[i],i===0?bank:{wing:i===1,glow:colors[i]});
@@ -564,6 +566,7 @@ function action(code:string){
     const dialog=document.createElement('dialog');
     dialog.className='modal';
     dialog.innerHTML=`<h2>Credits</h2>
+    <p>Concept 004 · Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH. <a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept" target="_blank" rel="noopener">Car Concept source and credits</a>. Original design by Unity Fan. Paint, lighting and wheel setup adapted. Khronos logos are trademarks of Khronos Group.</p>
     <p>Ferrari 458 Italia · <a target="_blank" rel="noopener" href="https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6">vicent091036</a> via Three.js</p>
     <p>BMW M4 · <a href="./BMW.md" target="_blank" rel="noopener">SRT Performance · Credits</a></p>
     <p><a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · Modified paint, materials and lighting</p>`;

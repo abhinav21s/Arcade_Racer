@@ -17,7 +17,7 @@ export class Driver {
   spinTime=0;
   slip=0;
   control=0;
-  private driftBias=[.44,.56,.38][this.spec];
+  private driftBias=cars[this.spec].drift;
   private yawSlip=0;
   private throttle=0;
   charge=1;
@@ -189,21 +189,23 @@ export class Driver {
 
 export function contact(a:Driver,b:Driver) {
   const lateral=2.03-Math.abs(a.x-b.x);
-  const longitudinal=4.6-Math.abs(a.z-b.z);
+  const carA=cars[a.spec],carB=cars[b.spec];
+  const longitudinal=(carA.length+carB.length)*.5-Math.abs(a.z-b.z);
+  const totalMass=carA.kg+carB.kg;
   if(lateral<=0 || longitudinal<=0) return;
   if (lateral< longitudinal) {
     const side=a.x>b.x?1:-1;
-    const impulse=Math.max(0,(b.sideSpeed-a.sideSpeed)*side)*.64;
-    a.x+=side*lateral*.51; b.x-=side*lateral*.51;
-    a.sideSpeed+=side*impulse; b.sideSpeed-=side*impulse;
+    const impulse=Math.max(0,(b.sideSpeed-a.sideSpeed)*side)*1.28;
+    a.x+=side*lateral*carB.kg/totalMass; b.x-=side*lateral*carA.kg/totalMass;
+    a.sideSpeed+=side*impulse*carB.kg/totalMass; b.sideSpeed-=side*impulse*carA.kg/totalMass;
     const loss=Math.min(.07,impulse*.007);
     a.speed*=1-loss; b.speed*=1-loss;
   } else {
     const front=a.z>b.z?a:b;
     const back=front===a?b:a;
-    const impulse=Math.max(0,back.speed-front.speed)*.61;
-    front.speed+=impulse;
-    back.speed-=impulse;
+    const impulse=Math.max(0,back.speed-front.speed)*1.22/totalMass;
+    front.speed+=impulse*cars[back.spec].kg;
+    back.speed-=impulse*cars[front.spec].kg;
     back.z-=longitudinal;
   }
   a.contact=b.contact=.22;

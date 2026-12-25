@@ -4,9 +4,13 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 export const cars = [
-  { name: '458 Italia', make: 'Ferrari', file: 'ferrari', paint: '#ff3516', speed: 325, accel: 11.8, grip: 12.6, length: 4.53 },
-  { name: 'M4 Competition', make: 'BMW', file: 'm4', paint: '#39a3ff', speed: 290, accel: 10.9, grip: 13.9, length: 4.79 },
-  { name: '458 Apex', make: 'Ferrari', file: 'ferrari', paint: '#f4cb28', speed: 340, accel: 12.8, grip: 13.4, length: 4.53 }
+  { name: '458 Italia', make: 'Ferrari', file: 'ferrari', paint: '#ff3516', speed: 325, accel: 11.8, grip: 12.6, length: 4.53, kg:1485, drift:.44, price:0, wing:false },
+  { name: 'M4 Competition', make: 'BMW', file: 'm4', paint: '#39a3ff', speed: 290, accel: 10.9, grip: 13.9, length: 4.79, kg:1725, drift:.56, price:4500, wing:false },
+  { name: '458 Apex', make: 'Ferrari', file: 'ferrari', paint: '#f4cb28', speed: 340, accel: 12.8, grip: 13.4, length: 4.53, kg:1380, drift:.38, price:11500, wing:true },
+  { name:'M4 Drift Club', make:'BMW', file:'m4', paint:'#811ced', speed:275, accel:12.1, grip:12.1, length:4.79, kg:1550, drift:.73, price:3400, wing:false },
+  { name:'M4 Time Attack', make:'BMW', file:'m4', paint:'#c6fa37', speed:313, accel:12.5, grip:15.6, length:4.79, kg:1480, drift:.34, price:9400, wing:true },
+  { name:'458 Midnight GT', make:'Ferrari', file:'ferrari', paint:'#24549a', speed:357, accel:13.3, grip:13.6, length:4.53, kg:1420, drift:.41, price:15800, wing:true },
+  { name:'Concept 004', make:'Concept', file:'concept', paint:'#b72349', speed:350, accel:14.2, grip:14.7, length:4.71, kg:1590, drift:.39, price:17200, wing:false }
 ];
 export const paints = ['#ff3516','#ffc126','#00b6bb','#1672fe','#d4d9e4','#23232e'];
 const draco = new DRACOLoader().setDecoderPath('./draco/');
@@ -45,7 +49,7 @@ export async function vehicle(id:number, color:string, kit?:{wing:boolean,glow:s
             rearZ = bounds(node).getCenter(vec()).z - bounds(model).getCenter(vec()).z;
         }
       });
-      if(rearZ<0) model.rotation.y+=Math.PI;
+      if(spec.file==='concept'||rearZ<0) model.rotation.y+=Math.PI;
       const box = bounds(model);
       model.position.sub(box.getCenter(vec()));
       model.position.y += box.getSize(vec()).y / 2;
@@ -122,7 +126,7 @@ export async function vehicle(id:number, color:string, kit?:{wing:boolean,glow:s
   model.traverse(obj => {
     if (!(obj instanceof T.Mesh)) return;
     const mat = obj.material as T.MeshStandardMaterial;
-    if (/body.color|body[0-9]|white[0-9]/i.test(mat.name)) obj.material = paint;
+    if (/body.color|body[0-9]|white[0-9]|^Paint [12] Carmine$/i.test(mat.name)) obj.material = paint;
     if (/livery/i.test(mat.name)) {
       const wrap = mat.clone();
       wrap.color = paint.color;
@@ -134,7 +138,7 @@ export async function vehicle(id:number, color:string, kit?:{wing:boolean,glow:s
     if (/rim|chrome|zx[0-9]/i.test(mat.name) || /rim/i.test(obj.name)) {
       obj.material = new T.MeshStandardMaterial({color:id===2 ? 0x282931 : 0x7f8996, metalness:.87,roughness:.23});
     }
-    if (/tail.*glass|redlight/i.test(mat.name)) obj.material = rear;
+    if (/tail.*glass|redlight|^Brakelight$/i.test(mat.name)) obj.material = rear;
     if (spec.file==='m4' && /led[0-9]/i.test(mat.name)) {
       const leds=mat.clone();
       leds.emissiveMap=mat.map;
@@ -157,7 +161,20 @@ export async function vehicle(id:number, color:string, kit?:{wing:boolean,glow:s
     if (wheel) wheels.push(wheel);
   }
   body.add(model);
-  if (id===2 || kit?.wing) {
+  if(spec.file==='concept'){
+    body.updateMatrixWorld(true);
+    for(const name of ['WheelFrontL','WheelFrontR','WheelRearL','WheelRearR']){
+      const assembly=model.getObjectByName(name)!;
+      const pivot=new T.Group();
+      assembly.getWorldPosition(pivot.position);
+      body.add(pivot);
+      for(const part of [...assembly.children]){
+        if(!part.name.endsWith('BrakePad'))pivot.attach(part);
+      }
+      wheels.push(pivot);
+    }
+  }
+  if (spec.wing || kit?.wing) {
     // Carbon wing with a curved chord, twin uprights and vertical end plates.
     const carbon=new T.MeshStandardMaterial({color:0x15171b,metalness:.6,roughness:.27});
     const wing=new T.Mesh(new T.CatmullRomCurve3([
@@ -188,14 +205,14 @@ export async function vehicle(id:number, color:string, kit?:{wing:boolean,glow:s
   if(glow){glow.position.y=.18;root.add(glow);}
   function dispose() {
     for(const wheel of wheels) {
-      if(wheel.parent===body)wheel.children.forEach(part=>{
+      if(spec.file==='m4'&&wheel.parent===body)wheel.children.forEach(part=>{
         if(part instanceof T.Mesh)part.geometry.dispose();
       });
     }
     for(const material of owned) material.dispose();
     shadow.material.dispose();
     shadow.geometry.dispose();
-    if(id===2 || kit?.wing) for(const child of body.children) {
+    if(spec.wing || kit?.wing) for(const child of body.children) {
       if (child instanceof T.Mesh) {
         child.geometry.dispose();
         child.material.dispose();

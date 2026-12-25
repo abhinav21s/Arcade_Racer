@@ -1,11 +1,11 @@
 import * as T from 'three';
 import { Circuit } from './circuit';
 import { Driver, contact } from './driving';
-import { vehicle } from './motor';
+import { cars, vehicle } from './motor';
 import { box, lit, surface, texture } from './world';
 
 export type Outcome='Finished'|'Caught'|'Escaped'|'Crashed';
-export const prices=[0,4500,11500];
+export const prices=cars.map(car=>car.price);
 export const reputation=[0,125,400];
 export const kits=[
   {name:'Nitro injectors',price:1800,rep:0,tip:'Longer boost · more heat'},
@@ -15,7 +15,7 @@ export const kits=[
   {name:'Oil slick',price:4200,rep:150,tip:'Q · Spin out pursuers'},
   {name:'EMP pulse',price:6400,rep:240,tip:'R · Cut pursuit power for 3 s'}
 ];
-export const wallet=()=>({cash:0,rep:0,owned:[0],damage:[0,0,0],mods:[] as number[],
+export const wallet=()=>({cash:0,rep:0,owned:[0],damage:cars.map(()=>0),mods:[] as number[],
   glow:'#00e9ff',trail:'#ff4218',wing:false});
 export type Wallet=ReturnType<typeof wallet>;
 const clamp=T.MathUtils.clamp;
@@ -63,7 +63,7 @@ export class Streets {
       const civilian=i<5;
       const model=await vehicle(civilian?i%2:1,civilian?colors[i]:'#080f1c');
       const lane=[-4.6,4.8,-2.1,2,-4.8][i%5];
-      const car=new Driver(model,1,125+i*116,lane,i+4);
+      const car=new Driver(model,civilian?i%2:1,125+i*116,lane,i+4);
       const unit:Unit={car,kind:civilian?'civilian':i===8?'block':'patrol',
         active:civilian,lane,pace:[16,20,23,18,26][i%5],stunned:0};
       if(!civilian) {

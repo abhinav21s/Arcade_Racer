@@ -253,9 +253,9 @@ function leave() {
 function raceUI() {
   ui.innerHTML=`<div class="telemetry"><strong id="rank"></strong><b id="lap"></b><span id="timer"></span></div>
     <div class="heat"><strong id="alert"></strong><div id="bar"></div><span id="pot"></span>
-    <div id="chase"></div>${button('escape','X · Escape','escape')}</div>
+<div id="chase"></div>${button('escape','X · Escape','escape')}</div>
     <div id="event"></div>
-    <svg class="map" viewBox="-20 -20 140 104"><path d="${outline(profile.track)}"/>${field.map(()=>'<circle r="2.6"/>').join('')}</svg>
+    <svg class="map" viewBox="-20 -20 140 104"><path d="${outline(profile.track)}"/>${field.map(()=>'<circle r="2.6"/>').join('')}${streets.police.map(()=>'<circle class="cop" r="2"/>').join('')}</svg>
     <div class="prompt"></div><div id="advice"></div><div class="meter"><small id="gear"></small><strong id="speed"></strong> KM/H<div id="nitro"></div></div>
     <div class="raceActions">${button('camera','CAM　C')}${button('pause','Ⅱ')}</div>
     <div class="gadgets">${bank.mods.includes(4)?'<button data-pedal="KeyQ" id="oil">Q · Oil</button>':''}${bank.mods.includes(5)?'<button data-pedal="KeyR" id="emp">R · EMP</button>':''}</div>
@@ -298,6 +298,7 @@ function finish() {
   <label>Peak heat <b>${Math.floor(streets.peak)} / 100</b></label>
   <label>${streets.drift.toFixed(1)} s drift · ${streets.passes} near misses<b>${Math.floor(streets.style)} STYLE</b></label>
   <label>Take home <b>+${money(prize.cash)}　 +${prize.rep} REP</b></label>
+  ${tracks.map((t,i)=>bank.rep-prize.rep<reputation[i]&&bank.rep>=reputation[i]?'<p>Route unlocked · '+t.name+'</p>':'').join('')}
   ${repairButton()}
   ${button('restart','Race again','cta')}${button('garage','Hideout')}${button('circuits','Routes')}</section>`;
 }
@@ -328,7 +329,7 @@ function advance(dt:number) {
   const commands=controls();
   for (const r of field){
     if(r.finish)continue;
-    r.drive(dt,road,r===driver?commands:r.ai(road,field,profile.expert));
+    r.drive(dt,road,r===driver?commands:r.ai(road,field,profile.expert,streets.avoidance(r)));
     if(r.z>=road.length*2) r.finish=elapsed;
   }
   if(!driver.finish)streets.update(dt,driver,field,held.has('KeyQ'),held.has('KeyR'));
@@ -397,14 +398,17 @@ function hud(){
   const advice=document.getElementById('advice')!;
   const next=road.turn(driver.z+Math.max(14,driver.speed*.96));
   const warn=Math.abs(next)*driver.speed**2>cars[selection].grip*1.92;
-  const cue=Math.abs(driver.x)>6.94?'OFF TRACK':warn?(next>0?'BRAKE　 ↱':'↰　 BRAKE'):'';
+  const block=s.lastBlock-driver.z;
+  const cue=s.stage===3&&block>0&&block<120?'BLOCK · '+Math.ceil(block)+' M':Math.abs(driver.x)>6.94?'OFF TRACK':warn?(next>0?'BRAKE　 ↱':'↰　 BRAKE'):'';
   if(advice.textContent!==cue)advice.textContent=cue;
   const pts=tracks[profile.track].path;
   const xs=pts.map(p=>p[0]),zs=pts.map(p=>p[2]);
   const x=Math.min(...xs),z=Math.min(...zs);
   const scale=Math.min(100/(Math.max(...xs)-x),64/(Math.max(...zs)-z));
   ui.querySelectorAll('circle').forEach((dot,i)=>{
-    const p=road.point(field[i].z);
+    const u=streets.police[i-field.length];
+    if(i>=field.length)dot.style.display=u.active?'':'none';
+    const p=road.point(i<field.length?field[i].z:u.car.z);
     dot.setAttribute('cx',String((p.x-x)*scale));
     dot.setAttribute('cy',String((p.z-z)*scale));
   });

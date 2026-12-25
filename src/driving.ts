@@ -91,7 +91,7 @@ export class Driver {
     this.wheelSpin-=this.speed*dt/.34;
   }
 
-  ai(road:Circuit,field:Driver[],expert:boolean):Commands {
+  ai(road:Circuit,field:Driver[],expert:boolean,hazard?:{distance:number,lane:number}):Commands {
     const attacker=this.seed===1,technical=this.seed===2;
     const reach=20+this.speed*(technical?1.65:attacker?1.17:1.35);
     let worst=0;
@@ -109,6 +109,10 @@ export class Driver {
         if(gap<8) target=Math.min(target,other.speed-2);
       }
       if(Math.abs(gap)<6 && Math.abs(this.x-other.x)<3.3) lane=this.x<other.x?-4.4:4.4;
+    }
+    if(hazard){
+      lane=hazard.lane;
+      if(hazard.distance<11)target=Math.min(target,21);
     }
     const steer=(lane-this.x)*.29-this.sideSpeed*.079+road.turn(this.z+5)*this.speed**2/75;
     return {gas:this.speed<target,brake:this.speed>target+3,steer:clamp(steer,-1,1),
@@ -148,7 +152,8 @@ export function contact(a:Driver,b:Driver) {
     const impulse=Math.max(0,(b.sideSpeed-a.sideSpeed)*side)*.64;
     a.x+=side*lateral*.51; b.x-=side*lateral*.51;
     a.sideSpeed+=side*impulse; b.sideSpeed-=side*impulse;
-    a.speed*=.991; b.speed*=.991;
+    const loss=Math.min(.07,impulse*.007);
+    a.speed*=1-loss; b.speed*=1-loss;
   } else {
     const front=a.z>b.z?a:b;
     const back=front===a?b:a;

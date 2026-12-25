@@ -62,6 +62,9 @@ export function city(road:Circuit){
     obj.rotation.set(tilt,road.frame(m).yaw+angle,0,'YXZ');
     return obj;
   }
+  const crowdMap=new T.TextureLoader().load('./crowd.webp');
+  crowdMap.colorSpace=T.SRGBColorSpace;
+  const crowd=new T.MeshBasicMaterial({map:crowdMap,alphaTest:.45,side:T.DoubleSide});
   const containers=['#7a2721','#1b4356','#b0782f'].map(color=>new T.MeshStandardMaterial({map:texture(512,128,c=>{
     c.fillStyle=color;c.fillRect(0,0,512,128);
     for(let x=0;x<512;x+=14){
@@ -85,6 +88,12 @@ export function city(road:Circuit){
         part(m,side*23,height+1,7,2,9,concrete);
         part(m,side*21,height+4,.14,8,.14,steel);
         part(m,side*21,height+8,.21,.21,.21,neon[1]);
+        if(i%6===(side>0?1:4) && !road.covered(m,side*6)){
+          const fans=new T.Mesh(new T.PlaneGeometry(2.25,2.36),crowd);
+          fans.position.copy(road.point(m,side*11.95));fans.position.y+=1.15;
+          fans.rotation.y=road.frame(m).yaw-side*1.05;
+          street.add(fans);
+        }
         part(m,side*15,2,2,5,18,dark);
         part(m,side*13.9,4,12,2,.16,signs[(n+id)%6],-side*Math.PI/2);
         for(let j=-2;j<=2;j++)part(m+j*3,side*13.7,1.5,.12,2.6,.1,neon[n]);

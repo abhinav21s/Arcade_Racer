@@ -24,6 +24,7 @@ type Unit={car:Driver,kind:'civilian'|'patrol'|'block',active:boolean,lane:numbe
 
 export class Streets {
   units:Unit[]=[];
+  police:Unit[]=[];
   heat=0;
   peak=0;
   damage=0;
@@ -34,6 +35,7 @@ export class Streets {
   arrest=0;
   outOfSight=0;
   scraping=false;
+  lastBlock=-1;
   escape=false;
   outcome?:Outcome;
   notice='';
@@ -91,6 +93,7 @@ export class Streets {
       model.root.visible=false;
       this.course.world.add(model.root);
       this.units.push(unit);
+      if(!civilian)this.police.push(unit);
     }
   }
 
@@ -113,6 +116,19 @@ export class Streets {
     this.damage=Math.min(100,this.damage+severity*(this.wallet.mods.includes(3)?.5:1));
     this.message('IMPACT   /   +'+spike+' HEAT');
     if(this.damage>=100)this.outcome='Crashed';
+  }
+  avoidance(r:Driver){
+    let distance=Infinity,lane=0;
+    for(const unit of this.units){
+      if(!unit.active)continue;
+      const other=unit.car;
+      const gap=this.gap(other.z,r);
+      if(gap<0 || gap>distance || gap>Math.max(12,(r.speed-other.speed)*1.65))continue;
+      if(Math.abs(other.x-r.x)>3.1)continue;
+      distance=gap;
+      lane=other.x>0?Math.max(-5,other.x-4.2):Math.min(5,other.x+4.2);
+    }
+    return distance===Infinity?undefined:{lane,distance};
   }
   private gap(z:number,p:Driver){
     const l=this.course.length;
@@ -179,14 +195,14 @@ export class Streets {
       }
       if(block && this.stage===3 && p.z>this.nextBlock){
         this.deploy(u,p.z+165,Math.sign(p.x||1)*2.8,0);
-        this.nextBlock=p.z+465;
+        this.nextBlock=p.z+465;this.lastBlock=c.z;
         this.message('ROADBLOCK   /   '+(c.x>0?'KEEP LEFT':'KEEP RIGHT'));
       }
       if(!u.active)continue;
       c.rememberPose();
       const gap=this.gap(c.z,p);
-      if(block && gap< -30){u.active=false;continue}
-      if(!patrol&&!block && gap< -95 && gap> -155){
+      if(block && (gap< -30 || this.stage<2)){u.active=false;continue}
+      if(!patrol&&!block && gap< -95 && gap> -155 && c.speed<p.speed){
         this.deploy(u,p.z+420+c.seed*26,u.lane,u.pace);
         continue;
       }
@@ -273,6 +289,13 @@ export class Streets {
     this.oilMark.material.dispose();
     for(const u of this.units){
       this.course.world.remove(u.car.vehicle.root);
+      if(u.light){
+        for(const part of u.car.vehicle.body.children){
+          if(part instanceof T.Mesh){
+            part.geometry.dispose();part.material.map?.dispose();part.material.dispose();
+          }
+        }
+      }
       u.car.vehicle.dispose();
     }
   }

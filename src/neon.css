@@ -124,3 +124,9 @@ button:disabled{opacity:.65;cursor:wait}
 .gadgets{position:absolute;top:15%;right:3%}
 .gadgets button{padding:.6em 1em;background:var(--glass);border-bottom:2px solid cyan;margin:.2em}
 @media(orientation:portrait){nav{gap:1.5vw;font-size:2.85vw}.gadgets{top:36%;display:grid}}
+
+.heat{white-space:normal}
+.heat strong{white-space:pre}
+.map .cop{fill:#1856ff;stroke:#ffd9e3}
+#bar{position:relative}
+#bar:before{content:'';position:absolute;inset:-2px 0;background:linear-gradient(to right,transparent 40%,#fff 40% 40.6%,transparent 40.6% 70%,#fff 70% 70.6%,transparent 70.6% 90%,#fff 90% 90.6%,transparent 90.6%)}

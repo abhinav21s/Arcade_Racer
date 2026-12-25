@@ -4,6 +4,11 @@ import type {Driver} from './driving';
 import {texture,v} from './world';
 
 export class Weather {
+  private rubber=new T.InstancedMesh(new T.PlaneGeometry(.22,.85),
+    new T.MeshBasicMaterial({color:0x080913,transparent:true,opacity:.67,depthWrite:false}),
+    480);
+  private cursor=0;
+  private last=-100;
   private drops=new Float32Array(6*950);
   private rain=new T.LineSegments(new T.BufferGeometry(),new T.LineBasicMaterial({
     color:0xb7daff,transparent:true,opacity:.26,depthWrite:false
@@ -24,6 +29,9 @@ export class Weather {
       this.drops[i+1]=Math.random()*18-3;
       this.drops[i+2]=Math.random()*40-20;
     }
+    this.rubber.count=0;
+    this.rubber.frustumCulled=false;
+    road.world.add(this.rubber);
     this.rain.geometry.setAttribute('position',new T.BufferAttribute(this.drops,3));
     this.spray.geometry.setAttribute('position',new T.BufferAttribute(this.water,3));
     for(const side of [-1,1]){
@@ -57,10 +65,27 @@ export class Weather {
     }
     this.rain.geometry.attributes.position.needsUpdate=true;
     const root=p.vehicle.root;
+    if(p.slide&&z-this.last>.48){
+      const frame=this.road.frame(z-1.5);
+      const mark=new T.Object3D();
+      for(const side of [-1,1]){
+        mark.position.copy(this.road.point(z-1.5,x+side*.82));
+        mark.position.y+=.044;
+        mark.rotation.set(frame.pitch-Math.PI/2,frame.yaw-Math.atan2(p.sideSpeed,p.speed),0,'YXZ');
+        mark.updateMatrix();
+        this.rubber.setMatrixAt(this.cursor,mark.matrix);
+        this.cursor=(this.cursor+1)%480;
+        this.rubber.count=Math.min(480,this.rubber.count+1);
+      }
+      this.rubber.instanceMatrix.needsUpdate=true;
+      this.last=z;
+    }
+    this.spray.material.color.set(p.slide?0xeeeeff:0xa5ceff);
+    this.spray.material.size=p.slide?.65:.28;
     this.spray.visible=p.speed>7;
     this.spray.position.copy(root.position);
     this.spray.quaternion.copy(root.quaternion);
-    this.spray.material.opacity=Math.min(.31,p.speed*.005);
+    this.spray.material.opacity=p.slide?.45:Math.min(.31,p.speed*.005);
     for(let i=0;i<this.water.length;i+=3){
       const age=(t*4+i*.618)%1;
       this.water[i]=(i%2?1:-1)*(.83+Math.sin(i)*age*.63);
@@ -70,8 +95,8 @@ export class Weather {
     this.spray.geometry.attributes.position.needsUpdate=true;
     for(const band of this.bands){
       const pos=band.geometry.attributes.position;
-      band.material.opacity=T.MathUtils.damp(band.material.opacity,p.slide||p.boosting?.94:0,11,dt);
-      band.visible=band.material.opacity>.02;
+      band.material.opacity=T.MathUtils.damp(band.material.opacity,p.slide?Math.min(1,p.slip*3):0,11,dt);
+      band.visible=p.slide&&band.material.opacity>.02;
       if(!band.visible)continue;
       for(let i=0;i<=32;i++){
         const d=2+i*.55;
@@ -85,6 +110,9 @@ export class Weather {
     }
   }
   dispose(){
+    this.road.world.remove(this.rubber);
+    this.rubber.dispose();
+    this.rubber.geometry.dispose();this.rubber.material.dispose();
     this.spray.material.map?.dispose();
     for(const band of this.bands)band.material.map?.dispose();
     for(const obj of [...this.bands,this.rain,this.spray]){

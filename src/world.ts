@@ -71,17 +71,17 @@ export function batch(parent:T.Object3D) {
 
 export function showroom() {
   const hall=scene();
-  hall.environmentIntensity=.41;
+  hall.environmentIntensity=.28;
   const shell=new T.Group();
   hall.add(shell);
   const steel=surface(0x101422,.41,.67);
   const rib=surface(0x222733,.49,.6);
   const lamp=lit(0x35ecff);
   const amber=lit(0xff5224);
-  const concrete=grit(152,38);
+  const concrete=grit(119,82);
   concrete.repeat.set(14,14);
   const floor=new T.Mesh(new T.PlaneGeometry(64,64),new T.MeshStandardMaterial({
-    map:concrete,color:0x141925,metalness:.45,roughness:.32,transparent:true,opacity:.88
+    map:concrete,color:0x101323,metalness:.65,roughness:.21,transparent:true,opacity:.88
   }));
   floor.rotation.x=-Math.PI/2;
   floor.position.y=-.003;

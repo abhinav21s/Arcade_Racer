@@ -147,15 +147,17 @@ export class Streets {
     this.cooldown-=dt;
     this.emp=Math.max(0,this.emp-dt);
     this.oil=Math.max(0,this.oil-dt);
+    p.damage=this.damage;
     const dirty=Math.abs(p.x)>7 || p.x<-.3;
     const mods=this.wallet.mods;
     this.highSpeed=p.speed>49?this.highSpeed+dt:0;
-    let gain=(dirty?1.55:0)+(p.boosting?11:0)+(p.slide?8:0)+(this.highSpeed>2?3.4:0);
+    let gain=(dirty?1.55:0)+(p.boosting?11:0)+(p.slide?4+14*p.slip+p.speed*.045:0)+(this.highSpeed>2?3.4:0);
     if(p.slide){
       this.drift+=dt;
       this.streak+=dt;
-      this.style+=dt*clamp(p.speed*1.65,18,95);
+      this.style+=dt*clamp(p.speed*(.6+p.slip*3.5),10,145);
     }else this.streak=0;
+    if(mods.includes(2)&&p.slide)gain*=1.12;
     if(mods.includes(1))gain*=.75;
     if(mods.includes(0)&&p.boosting)gain*=1.25;
     if(this.tier>0 && gain)gain*=1+this.tier*.09;

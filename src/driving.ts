@@ -14,6 +14,9 @@ export class Driver {
   steering=0;
   brake=false;
   slide=false;
+  slip=0;
+  private yawSlip=0;
+  private throttle=0;
   charge=1;
   boosting=false;
   pitch=0;
@@ -44,8 +47,13 @@ export class Driver {
     const turn=road.turn(this.z);
     const off=Math.abs(this.x)>6.95;
     this.contact=Math.max(0,this.contact-dt);
-    this.steering=damp(this.steering,cmd.steer,cmd.drift?6:12,dt);
-    this.slide=cmd.drift && this.speed>12 && Math.abs(this.steering)>.08;
+    const ratio=clamp(this.speed/(spec.speed/3.6),0,1);
+    const wet=road.covered(this.z,this.x)?.97:.81;
+    const surface=wet*(off?.59:1);
+    const handbrake=cmd.drift&&this.speed>11;
+    const counter=this.yawSlip*cmd.steer<0;
+    this.steering=damp(this.steering,cmd.steer,(counter?16:13-6*ratio)*(handbrake?.86:1),dt);
+    this.throttle=damp(this.throttle,cmd.gas&&!cmd.brake?1:0,cmd.brake?18:8,dt);
     this.boosting=cmd.boost && this.charge>0 && this.speed>7 && !cmd.brake;
     this.brake=cmd.brake;
     if(this.boosting) this.charge=Math.max(0,this.charge-dt*(this.tuning.includes(0)?.21:.32));
@@ -55,22 +63,40 @@ export class Driver {
     const gripKit=this.tuning.includes(2);
     const rpm=(this.speed*3.6%47)/47;
     const shift=this.speed>13 && this.speed<78?.17*Math.exp(-rpm*16):0;
-    const thrust=cmd.brake?(gripKit?-26:-21):cmd.gas?spec.accel*health*(1-shift)*(1-.34*this.speed/top):-1.7;
-    const drag=(this.speed/top)**2 * spec.accel * .66;
-    const acceleration=thrust-drag-(off?6:0)-(this.slide?(this.spec===1?1.25:2.35):0)+(this.boosting?14:0)-road.frame(this.z).pitch*9.81;
+    // Pitch shifts axle load. Lateral load consumes the remaining friction budget.
+    const load=clamp(this.pitch/.05,-1,1);
+    const lateralUse=clamp(Math.abs(this.roll)/.08,0,1);
+    const available=surface*Math.sqrt(1-.42*lateralUse*lateralUse);
+    const driveLimit=available*18*(1+.17*load);
+    const brakeLimit=available*(gripKit?31:26)*(1-.1*load);
+    const torque=spec.accel*health*(1-shift)*(1-.34*this.speed/top);
+    const power=this.throttle*torque+(this.boosting?14:0);
+    const thrust=cmd.brake?-brakeLimit:Math.min(power,driveLimit)-(1-this.throttle)*1.7;
+    const drag=(this.speed/top)**2*spec.accel*.66;
+    const scrub=this.slip*(counter?2.5:7);
+    const acceleration=thrust-drag-(off?6:0)-scrub-road.frame(this.z).pitch*9.81;
     this.speed=clamp(this.speed+dt*acceleration,0,top*1.16);
 
-    // In the road frame, a corner pulls a coasting driver toward the outside.
-    const grip=spec.grip*(off?.56:1)*(gripKit?1.17:1);
-    const sideways=this.steering*clamp(this.speed*.32,0,13)*(this.slide?1.22:1);
-    const centrifugal=turn*this.speed*this.speed;
-    const response=this.slide?[2.95,2.48,3.2][this.spec]:6.1;
-    const change=clamp((sideways-this.sideSpeed)*response,-grip*2,grip*2);
-    this.sideSpeed+=dt*(change-clamp(centrifugal,-33,33));
+    const combined=Math.sqrt(1-.32*(thrust/Math.max(1,brakeLimit))**2);
+    const grip=spec.grip*surface*(gripKit?1.17:1)*combined*(1-.24*ratio**2);
+    const lateralLimit=grip*2.72*(1-.13*Math.abs(load));
+    const target=this.steering*clamp(this.speed*.32,0,13)*(1-.16*ratio);
+    const demand=(target-this.sideSpeed)*(handbrake?3.4:6.1);
+    const curve=clamp(turn*this.speed*this.speed,-33,33);
+    const overload=Math.max(0,Math.abs(demand)-lateralLimit);
+    const kick=handbrake?this.steering*[.44,.56,.38][this.spec]:0;
+    const slipTarget=kick+Math.sign(demand)*Math.min(.23,overload*.004*ratio);
+    this.yawSlip=damp(this.yawSlip,slipTarget,counter?10:handbrake?6:4,dt);
+    this.slip=Math.abs(this.yawSlip);
+    this.slide=this.speed>11&&this.slip>(this.slide?.063:.105);
+    const limit=lateralLimit*(1-.42*this.slip);
+    const change=clamp(demand,-limit,limit);
+    this.sideSpeed+=dt*(change-curve);
     this.x+=this.sideSpeed*dt;
-    this.angle=damp(this.angle,this.sideSpeed*.016+this.steering*(this.slide?.23:.038),8,dt);
-    this.pitch=damp(this.pitch,clamp(acceleration*.0018,-.032,.025),7,dt);
-    this.roll=damp(this.roll,change*.0017,7,dt);
+    const direction=Math.atan2(this.sideSpeed,Math.max(16,this.speed));
+    this.angle=damp(this.angle,direction+this.yawSlip,10,dt);
+    this.pitch=damp(this.pitch,clamp(acceleration*.0024,-.052,.039),7,dt);
+    this.roll=damp(this.roll,change*.0023,7,dt);
     if(Math.abs(this.x)>8.32) {
       this.x=Math.sign(this.x)*8.32;
       if(!this.contact) this.speed*=1-Math.min(.4,Math.abs(this.sideSpeed)*.026);
@@ -87,7 +113,7 @@ export class Driver {
       if(!this.contact)this.speed*=.64;
       this.contact=.35;
     }
-    this.z+=this.speed*dt*Math.cos(this.angle);
+    this.z+=this.speed*dt*Math.cos(direction);
     this.wheelSpin-=this.speed*dt/.34;
   }
 

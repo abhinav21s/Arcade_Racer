@@ -22,6 +22,8 @@ export function begin(s:Streets){
 }
 export function effects(s:Streets,p:Driver){
   if(rain.paused)play(rain);
+  skid.volume=Math.min(.54,.1+p.slip*.75+p.speed*.001);
+  skid.playbackRate=.76+Math.min(.64,p.speed*.005+p.slip*.55);
   if(p.slide && skid.paused)play(skid);
   if(!p.slide)skid.pause();
   if(s.pursuit&&s.emp<=15){

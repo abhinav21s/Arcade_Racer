@@ -113,7 +113,7 @@ function content() {
       <div class="stats">${[['TOP SPEED',car.speed+' km/h'],['0–100 KM/H',(28.4/car.accel).toFixed(1)+' s'],['GRIP',(car.grip/9.81).toFixed(2)+' g']].map(([key,val])=>'<span>'+key+'<strong>'+val+'</strong></span>').join('')}</div>
       <div class="swatches">${paints.map((c,i)=>button('paint:'+i,'<i style="background:'+c+'"></i><span class="sr">Paint '+(i+1)+'</span>',c===profile.colors[selection]?'active':'' )).join('')}</div>
     </section>
-    <aside class="wallet">${money(bank.cash)}　/　${bank.rep} REP<br>${repairButton()}</aside>
+    <aside class="wallet"><span><small>Cash</small><b>${money(bank.cash)}</b></span><span><small>Reputation</small><b>${bank.rep}</b></span>${repairButton()}</aside>
     <div class="orbit">${button('prev','‹')}<span>DRAG TO ROTATE　 /　 SCROLL TO ZOOM</span>${button('next','›')}</div>`;
   if(tab==='Mods'){
     const colors=neonPaint;
@@ -125,10 +125,10 @@ function content() {
       ${kits.map((kit,i)=>`<label><span>${kit.name}<small>${kit.tip}</small></span>${bank.mods.includes(i)?'<b>Installed</b>':kit.rep>bank.rep?'<b>Locked · '+kit.rep+' REP</b>':button('kit:'+i,money(kit.price),'switch')}</label>`).join('')}
       <p>Mods apply across your fleet. Use Q and R in a pursuit. Higher tiers and Expert races pay more.</p></section>`;
   }
-  if(tab==='Routes') return `<section class="drawer"><small>RACE SETUP</small><h2>Routes</h2>
+  if(tab==='Routes') return `<section class="drawer board"><small>RACE SETUP</small><h2>Routes</h2>
     ${tracks.map((track,i)=>button('track:'+i,`<svg viewBox="-20 -20 140 104"><path d="${outline(i)}"/></svg><span>${track.name}<small>${track.location}　 ·　 ${bank.rep<reputation[i]?'LOCKED · '+reputation[i]+' REP':'TIER '+(i+1)}</small></span>`,i===profile.track?'route chosen':'route')).join('')}
     <h2>Contracts</h2>
-    ${contracts.map((job,i)=>button('job:'+i,`<b>${job.name} · ${job.risk}</b><span>${job.goal}</span><small>${bank.rep<job.unlock?'Locked · '+job.unlock+' REP':'+'+money(job.cash)+' / +'+job.rep+' REP'}</small>`,i===profile.contract?'job chosen':'job')).join('')}
+    ${contracts.map((job,i)=>button('job:'+i,`<b>${job.name}</b><em>${job.risk} risk</em><span>${job.goal}</span><small>${bank.rep<job.unlock?'Locked · '+job.unlock+' REP':'+'+money(job.cash)+' / +'+job.rep+' REP'}</small>`,i===profile.contract?'job chosen':'job')).join('')}
     <p>Finish or escape to collect a completed contract. Escape pays 82% of the race pot. Capture and crashes forfeit the bonus.</p>
     </section>`;
   if(tab==='Music') return `<section class="drawer"><small>SOUNDTRACK</small><h2>Music</h2>
@@ -284,7 +284,7 @@ function raceUI() {
 <div id="chase"></div>${button('escape','X · Escape','escape')}</div>
     <div id="mission"></div><div id="event"></div>
     <svg class="map" viewBox="-20 -20 140 104"><path d="${outline(profile.track)}"/>${field.map(()=>'<circle r="2.6"/>').join('')}${streets.police.map(()=>'<circle class="cop" r="2"/>').join('')}</svg>
-    <div class="prompt"></div><div id="advice"></div><div class="meter"><small id="gear"></small><strong id="speed"></strong> KM/H<div id="nitro"></div></div>
+    <div class="prompt"></div><div id="advice"></div><div class="meter"><small id="gear"></small><div class="velocity"><strong id="speed"></strong><abbr>km/h</abbr></div><div class="boostGauge"><span>Nitro</span><div id="nitro"></div></div></div>
     <div class="raceActions">${button('camera','CAM　C')}${button('pause','Ⅱ')}</div>
     <div class="gadgets">${bank.mods.includes(4)?'<button data-pedal="KeyQ" id="oil">Q · Oil</button>':''}${bank.mods.includes(5)?'<button data-pedal="KeyR" id="emp">R · EMP</button>':''}</div>
     <div class="touch">${['◀','▶','Drift','Nitro','Brake','Gas'].map((n,i)=>'<button data-pedal="'+['ArrowLeft','ArrowRight','Space','KeyE','ArrowDown','ArrowUp'][i]+'">'+n+'</button>').join('')}</div>`;
@@ -335,7 +335,7 @@ function finish() {
   bank.rep+=prize.rep;
   bank.damage[selection]=Math.min(95,streets.damage+(result==='Caught'?40:0));
   save();
-  ui.innerHTML=`<section class="modal"><small>${tracks[profile.track].name}　 /　 P${place} OF 4</small>
+  ui.innerHTML=`<section class="modal settlement"><small>${tracks[profile.track].name}　 /　 P${place} OF 4</small>
   <h2>${result}</h2>
   <p>${fmt(elapsed)} · ${driver.finish?(driver.finish<best?'Personal best':'Best '+fmt(best)):result==='Escaped'?'82% retained':result==='Caught'?'84% seized':'72% lost'}</p>
   <label>${mission.job.name}<b>${paid?'Paid · +'+money(mission.job.cash)+' / +'+mission.job.rep+' REP':'Contract failed'}</b></label>
@@ -344,7 +344,7 @@ function finish() {
   <label>Damage · +${Math.ceil(Math.max(0,bank.damage[selection]-previousDamage))}% <b>${Math.ceil(bank.damage[selection])}%</b></label>
   <label>Peak heat <b>${Math.floor(streets.peak)} / 100</b></label>
   <label>${streets.drift.toFixed(1)} s drift · ${streets.passes} near misses<b>${Math.floor(streets.style)} STYLE</b></label>
-  <label>Take home <b>+${money(prize.cash)}　 +${prize.rep} REP</b></label>
+  <label class="payout">Take home <b>+${money(prize.cash)}　 +${prize.rep} REP</b></label>
   ${tracks.map((t,i)=>bank.rep-prize.rep<reputation[i]&&bank.rep>=reputation[i]?'<p>Route unlocked · '+t.name+'</p>':'').join('')}
   ${contracts.map(c=>bank.rep-prize.rep<c.unlock&&bank.rep>=c.unlock?'<p>Contract unlocked · '+c.name+'</p>':'').join('')}
   ${repairButton()}
@@ -725,6 +725,6 @@ function failure(e:unknown) {
 }
 inspectCar().then(()=>{
   clock=0;
-  ui.innerHTML='<div class="intro"><div class="opening">02:17　 /　 POLICE BAND LIVE<br>One job. Two laps. Lose the tail.</div>'+logo+button('skip','SKIP INTRO　 ›')+'</div>';
+  ui.innerHTML='<div class="intro">'+logo+button('skip','SKIP INTRO　 ›')+'</div>';
   requestAnimationFrame(loop);
 }).catch(failure);

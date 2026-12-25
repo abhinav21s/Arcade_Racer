@@ -1,3 +1,4 @@
+import {city} from './city';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {v,scene,lit,texture,grit,surface,box,batch} from './world';
@@ -12,6 +13,7 @@ export const tracks=[
 ];
 export class Circuit {
   world=scene();
+  animateCity:(time:number,m:number)=>void;
   keyLight=new T.DirectionalLight();
 
   route:T.CatmullRomCurve3;
@@ -89,20 +91,20 @@ export class Circuit {
     asphalt.anisotropy=8;
     this.strip(-7,7,0,new T.MeshStandardMaterial({map:asphalt,roughness:.24,metalness:.48,bumpMap:asphalt,bumpScale:.012}),10);
     const terrain=new T.MeshStandardMaterial({color:track.grass,map:grit(187,75),roughness:1});
-    this.strip(id===0?-11:-23,23,-.11,terrain,13);
+    this.strip(id===2?-11:-23,23,-.11,terrain,13);
     for (const side of [-1,1]) {
-      const width=id===0 && side===-1?11:23;
+      const width=id===2 && side===-1?11:23;
       this.strip(width*side,(width+6)*side,-.11,terrain,13,-6.2);
     }
-    if(id===0){
-      const sea=new T.Mesh(new T.PlaneGeometry(400,900),new T.MeshStandardMaterial({color:0x167a9b,roughness:.31,metalness:.3,bumpMap:grit(131,44),bumpScale:.12}));
+    if(id===2){
+      const sea=new T.Mesh(new T.PlaneGeometry(400,900),new T.MeshStandardMaterial({color:0x103257,roughness:.31,metalness:.3,bumpMap:grit(131,44),bumpScale:.12}));
       sea.rotation.x=-Math.PI/2;
       sea.position.set(-210,-3.65,0);
       this.world.add(sea);
     }
     const ground=new T.Mesh(new T.PlaneGeometry(4000,4000),terrain);
     ground.rotation.x=-Math.PI/2; ground.position.y=-5.2;
-    if(id===0)ground.position.x=1988;
+    if(id===2)ground.position.x=1988;
     ground.receiveShadow=true;
     this.world.add(ground);
     const white=surface(0xeeeeee);
@@ -123,6 +125,7 @@ export class Circuit {
     }
     const lane=texture(16,128,c=>{c.fillStyle='#eee';c.fillRect(0,0,16,42)});
     this.strip(-.067,.067,.015,new T.MeshStandardMaterial({map:lane,alphaTest:.5}),12);
+    this.animateCity=city(this);
     this.scenery();
     this.grid();
     this.runoff();
@@ -244,7 +247,7 @@ export class Circuit {
       inst.castShadow=items!==posts;
       track.world.add(inst);
     }
-    const posts:T.Object3D[]=[],trees:T.Object3D[]=[],rocks:T.Object3D[]=[],lamps:T.Object3D[]=[];
+    const posts:T.Object3D[]=[],lamps:T.Object3D[]=[];
     const signs:T.Object3D[]=[];
     for(let i=0;i<this.count;i++) {
       const z=i*this.length/this.count;
@@ -265,17 +268,6 @@ export class Circuit {
           sign.scale.x=side;
           signs.push(sign);
         }
-        if(i%3===0 && i>20 && (side===1 || this.id!==0)) {
-          const tree=prop(14+Math.random()*15,3.5);
-          tree.rotation.y+=Math.random()*Math.PI;
-          tree.scale.setScalar(.7+Math.random());
-          trees.push(tree);
-        }
-        if(i%4===0 && (side===1 || this.id===2)) {
-          const rock=prop(29+Math.random()*12,-3);
-          rock.scale.set(9+Math.random()*8, 5+Math.random()*(this.id===0?7:23),12);
-          rocks.push(rock);
-        }
       }
     }
     scatter(new T.BoxGeometry(.15,3.25,.14),surface(0x495260),posts);
@@ -285,28 +277,6 @@ export class Circuit {
     ]);
     scatter(mast,surface(0x303846),lamps);
     scatter(new T.BoxGeometry(.21,.06,1.65).translate(0,7.9,0),lit(0xfff9c2),lamps);
-    const stone=new T.DodecahedronGeometry(1,1);
-    const attr=stone.attributes.position;
-    for(let i=0;i<attr.count;i++){
-      const k=1+.09*Math.sin(15*attr.getX(i)+7*attr.getY(i));
-      attr.setXYZ(i,attr.getX(i)*k,attr.getY(i)*k,attr.getZ(i)*k);
-    }
-    stone.computeVertexNormals();
-    scatter(stone,surface(this.id===2?0x99452a:0x59616a,.95,0),rocks);
-    const leaves=texture(256,512,c=>{
-      c.fillStyle='#402d1e';c.fillRect(124,280,10,232);
-      for(let i=0;i<1750;i++){
-        const a=Math.random()*Math.PI*2;
-        const r=Math.sqrt(Math.random());
-        const y=202+Math.cos(a)*179*r;
-        const x=128+Math.sin(a)*113*r*(this.id===1?y/331:1);
-        c.fillStyle='hsl('+(this.id===2?24+Math.random()*32:93+Math.random()*45)+',42%,'+(15+Math.random()*26+(330-y)*.055)+'%)';
-        c.beginPath();c.arc(x,y,4+Math.random()*11,0,7);c.fill();
-      }
-    });
-    const canopy=new T.PlaneGeometry(6,12).toNonIndexed();
-    const cross=mergeGeometries([canopy,canopy.clone().rotateY(Math.PI/2)]);
-    scatter(cross,new T.MeshLambertMaterial({map:leaves,alphaTest:.48,side:T.DoubleSide}),trees);
     const arrow=texture(128,128,c=>{
       c.fillStyle='#141418';c.fillRect(0,0,128,128);
       c.strokeStyle='#ffba18';c.lineWidth=24;
@@ -317,7 +287,7 @@ export class Circuit {
       c.fillStyle='#15181e';c.fillRect(0,0,1024,96);
       c.fillStyle='#ff5121';c.fillRect(0,0,130,96);
       c.fillStyle='white';c.textAlign='center';c.font='italic 900 60px Arial';
-      c.fillText('///',65,68);c.fillText('NEON ARCADE    /    MOTORSPORT',573,68,822);
+      c.fillText('///',65,68);c.fillText('AFTER HOURS    /    NIGHT RUN',573,68,822);
     });
     for(const side of [-1,1]){
       for(let i=0;i<6;i++){

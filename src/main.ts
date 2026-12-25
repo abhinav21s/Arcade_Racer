@@ -598,6 +598,7 @@ function loop(now:number){
     }
     road.lightAt(driver.vehicle.root.position,profile.quality);
     streets.render(driver,alpha);
+    road.animateCity(clock,pose.z);
     weather.update(dt,driver,pose,clock,profile.quality);
     if(profile.ambience)effects(streets,driver);
     follow(dt,pose);
